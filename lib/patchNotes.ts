@@ -8,6 +8,14 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "2.9",
+    title: "미래 이벤트 픽업 카드 선택",
+    items: [
+      "미래 이벤트를 고르면 그 이벤트의 신규 카드(픽업 등)가 보여요. 뽑을 예정인 카드를 체크하면 가졌다고 치고 덱을 계산해요.",
+      "체크한 카드는 특훈·마스터 랭크·스킬 레벨을 정할 수 있고, 보유 카드에는 저장되지 않아요.",
+    ],
+  },
+  {
     version: "2.8",
     title: "실효 스킬 조건 설정",
     items: [

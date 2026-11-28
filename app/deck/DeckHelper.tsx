@@ -5,12 +5,13 @@ import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { EventOption, EventStatus } from "@/lib/events";
 import type { Attr, CardView, MasterSnapshot, Rarity } from "@/lib/master";
-import { emptyGrowth } from "@/lib/presets";
+import { emptyGrowth, type OwnedCard } from "@/lib/presets";
 import type { LiveKind, RecommendInput, RecommendResult } from "@/lib/recommendCore";
 import { REGIONS, regionHref, regionOfPath } from "@/lib/region";
 import type { SongOption } from "@/lib/songs";
 import { usePresets } from "../usePresets";
 import "./fixedCards.css";
+import "./pickups.css";
 import "./teammates.css";
 
 /** 공방 랜덤 곡 (서버의 RANDOM_MUSIC_ID와 같은 값) */
@@ -83,6 +84,16 @@ function effectiveSkill(deck: RecommendResult["decks"][number]) {
 /** 256.0 → "256", 255.6 → "255.6" */
 const fmtSkill = (n: number) => n.toFixed(1).replace(/\.0$/, "");
 
+/** 출시 전 카드를 "가졌다고 치고" 계산할 때의 기본값 (막 뽑은 상태) */
+const newPull = (card: CardView): OwnedCard => ({
+  trained: card.thumbTrained !== null,
+  masterRank: 0,
+  skillLevel: 1,
+  canvas: false,
+  storyFirst: true,
+  storySecond: true,
+});
+
 /**
  * 덱 계산: 브라우저에서 바로 계산 (사이트에 함께 올린 게임 데이터 사용).
  * 사이트에 계산용 데이터가 없으면(계산 서버에서 화면을 직접 열었을 때 등) 서버 API로 계산.
@@ -115,6 +126,8 @@ type Saved = {
   /** 고정한 캐릭터와 리더로 고정한 캐릭터 */
   chars: number[];
   leaderChar: number | null;
+  /** 가졌다고 치고 계산한 출시 전 카드 */
+  assumed: number[];
 };
 
 const MAX_FIXED = 5;
@@ -132,7 +145,11 @@ export default function DeckHelper({
   const { ready, presets, active, selectPreset } = usePresets();
   const region = regionOfPath(usePathname());
   const href = (p: string) => regionHref(region, p);
-  const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
+  // 출시된 카드 + 아직 끝나지 않은 이벤트의 출시 전 신규 카드
+  const cardById = useMemo(
+    () => new Map([...cards, ...events.flatMap((e) => e.newCards ?? [])].map((c) => [c.id, c])),
+    [cards, events],
+  );
   const charName = useMemo(() => new Map(characters.map((c) => [c.id, c.name])), [characters]);
   const songTitle = useMemo(
     () => new Map([...songs.all.map((s) => [s.id, s.title] as const), [RANDOM_SONG, "랜덤 곡(공방)"] as const]),
@@ -174,6 +191,8 @@ export default function DeckHelper({
   const [fixedLeaderChar, setFixedLeaderChar] = useState<number | null>(null);
   // 월드 링크: 이벤트별로 고른 챕터 캐릭터
   const [chapterByEvent, setChapterByEvent] = useState<Record<number, number>>({});
+  // 출시 전 신규 카드 중 "가졌다고 치고" 계산할 카드 (보유 카드에는 저장하지 않음)
+  const [assumed, setAssumed] = useState<Record<number, OwnedCard>>({});
   // 멀티 라이브 팀원 4명 (비워 두면 내 덱과 같다고 봄). 이 브라우저에 저장
   const [team, setTeam] = useState<TeamInput[]>(emptyTeam);
   const [teamLoaded, setTeamLoaded] = useState(false);
@@ -216,6 +235,14 @@ export default function DeckHelper({
   const usable = (id: number) => (cardById.get(id)?.releaseAt ?? 0) <= cutoff;
 
   const owned = active?.cards ?? {};
+  // 이 이벤트의 출시 전 신규 카드 중 가졌다고 친 카드
+  const eventNewCards = event?.newCards ?? [];
+  const assumedHere: Record<number, OwnedCard> = Object.fromEntries(
+    eventNewCards.filter((c) => assumed[c.id]).map((c) => [c.id, assumed[c.id]]),
+  );
+  const assumedCount = Object.keys(assumedHere).length;
+  // 계산에 쓰는 카드: 보유 카드 + 가졌다고 친 출시 전 카드
+  const ownedPlus: Record<number, OwnedCard> = { ...owned, ...assumedHere };
   const ownedCount = Object.keys(owned).length;
   const usableCount = Object.keys(owned).filter((id) => usable(Number(id))).length;
   const rankCount = Object.keys(active?.characterRanks ?? {}).length;
@@ -225,11 +252,11 @@ export default function DeckHelper({
   const growthHonors = Object.keys(active?.growth?.honors ?? {}).length;
   const canvasCount = Object.values(owned).filter((o) => o.canvas).length;
   // 프리셋을 바꿔 보유하지 않게 되었거나, 고른 이벤트 뒤에 나온 카드는 고정에서 뺌
-  const fixedOwned = fixed.filter((id) => owned[id] && cardById.has(id) && usable(id));
+  const fixedOwned = fixed.filter((id) => ownedPlus[id] && cardById.has(id) && usable(id));
   const leaderOwned = fixedLeader !== null && fixedOwned.includes(fixedLeader) ? fixedLeader : null;
-  // 이 이벤트에서 쓸 수 있는 보유 카드가 있는 캐릭터만, 카드를 고정한 캐릭터는 빼고
+  // 이 이벤트에서 쓸 수 있는 카드가 있는 캐릭터만, 카드를 고정한 캐릭터는 빼고
   const ownedCharIds = new Set(
-    Object.keys(owned)
+    Object.keys(ownedPlus)
       .map(Number)
       .filter(usable)
       .map((id) => cardById.get(id)?.characterId),
@@ -238,6 +265,17 @@ export default function DeckHelper({
   const charsOwned = fixedChars.filter((ch) => ownedCharIds.has(ch) && !fixedCardChars.has(ch));
   const leaderCharOwned = leaderOwned === null && fixedLeaderChar !== null && charsOwned.includes(fixedLeaderChar) ? fixedLeaderChar : null;
   const fixedTotal = fixedOwned.length + charsOwned.length;
+
+  /** 출시 전 카드 가정 켜기/끄기와 값 바꾸기 */
+  const toggleAssumed = (card: CardView) =>
+    setAssumed((m) => {
+      const next = { ...m };
+      if (next[card.id]) delete next[card.id];
+      else next[card.id] = newPull(card);
+      return next;
+    });
+  const setAssumedDetail = (id: number, patch: Partial<OwnedCard>) =>
+    setAssumed((m) => (m[id] ? { ...m, [id]: { ...m[id], ...patch } } : m));
 
   /** 리더는 카드 하나 또는 캐릭터 하나만 */
   const setLeaderCard = (id: number | null) => {
@@ -295,7 +333,7 @@ export default function DeckHelper({
         liveType,
         musicId,
         difficulty,
-        cards: active.cards,
+        cards: ownedPlus,
         characterRanks: active.characterRanks ?? {},
         growth: { ...emptyGrowth(), ...active.growth },
         fixedCardIds: fixedOwned,
@@ -318,6 +356,7 @@ export default function DeckHelper({
           leader: leaderOwned,
           chars: charsOwned,
           leaderChar: leaderCharOwned,
+          assumed: Object.keys(assumedHere).map(Number),
         },
       }));
     } catch (e) {
@@ -397,8 +436,10 @@ export default function DeckHelper({
 
             {event?.status === "future" && (
               <p className="hint">
-                미래 이벤트는 {REGIONS[region].label} 데이터에 미리 등록된 예정 정보라 일정과 보너스가 바뀔 수 있어요. 그 이벤트의 신규
-                카드는 아직 없으니 지금 보유한 카드로만 계산합니다.
+                미래 이벤트는 {REGIONS[region].label} 데이터에 미리 등록된 예정 정보라 일정과 보너스가 바뀔 수 있어요.
+                {eventNewCards.length > 0
+                  ? " 이 이벤트의 신규 카드는 아래에서 뽑을 카드를 골라 가졌다고 치고 계산할 수 있어요."
+                  : " 이 이벤트의 신규 카드 정보는 아직 없어서, 지금 보유한 카드로만 계산합니다."}
               </p>
             )}
 
@@ -541,6 +582,108 @@ export default function DeckHelper({
                 <p className="hint">
                   월드 링크는 챕터마다 보너스 캐릭터와 서포트 덱이 달라서, 고른 챕터 기준으로 계산해요.
                 </p>
+              )}
+
+              {eventNewCards.length > 0 && (
+                <section className="pickups" aria-label="출시 전 신규 카드">
+                  <h3>이 이벤트의 신규 카드 (출시 전)</h3>
+                  <p className="hint">
+                    아직 출시되지 않은 카드예요. 뽑을 예정인 카드를 체크하면 가졌다고 치고 계산해요. 체크한 카드는 이 계산에만
+                    쓰이고 보유 카드에는 저장되지 않아요.
+                  </p>
+                  <ul className="pickup-list">
+                    {eventNewCards.map((c) => {
+                      const a = assumed[c.id];
+                      return (
+                        <li key={c.id} className={`pickup attr-border-${c.attr}${a ? " on" : ""}`}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={a?.trained && c.thumbTrained ? c.thumbTrained : c.thumbNormal}
+                            alt=""
+                            width={56}
+                            height={56}
+                            loading="lazy"
+                          />
+                          <label className="pickup-name">
+                            <input type="checkbox" checked={Boolean(a)} onChange={() => toggleAssumed(c)} />{" "}
+                            {charName.get(c.characterId)}
+                            <small>
+                              {RARITY_LABEL[c.rarity]} {c.title}
+                            </small>
+                          </label>
+                          {a && (
+                            <div className="pickup-opts">
+                              {c.thumbTrained && (
+                                <label>
+                                  <input
+                                    type="checkbox"
+                                    checked={a.trained}
+                                    onChange={(e) => setAssumedDetail(c.id, { trained: e.target.checked })}
+                                  />
+                                  특훈
+                                </label>
+                              )}
+                              <label>
+                                마랭
+                                <select
+                                  value={a.masterRank}
+                                  onChange={(e) => setAssumedDetail(c.id, { masterRank: Number(e.target.value) })}
+                                >
+                                  {[0, 1, 2, 3, 4, 5].map((n) => (
+                                    <option key={n} value={n}>
+                                      {n}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label>
+                                스킬
+                                <select
+                                  value={a.skillLevel ?? 1}
+                                  onChange={(e) => setAssumedDetail(c.id, { skillLevel: Number(e.target.value) })}
+                                >
+                                  {[1, 2, 3, 4].map((n) => (
+                                    <option key={n} value={n}>
+                                      {n}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <div className="pickup-actions">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAssumed((m) => {
+                          const next = { ...m };
+                          for (const c of eventNewCards) if (!next[c.id]) next[c.id] = newPull(c);
+                          return next;
+                        })
+                      }
+                    >
+                      모두 체크
+                    </button>
+                    {assumedCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAssumed((m) => {
+                            const next = { ...m };
+                            for (const c of eventNewCards) delete next[c.id];
+                            return next;
+                          })
+                        }
+                      >
+                        체크 해제
+                      </button>
+                    )}
+                  </div>
+                </section>
               )}
 
               {liveType === "multi" && (
@@ -708,7 +851,9 @@ export default function DeckHelper({
                 </div>
                 {picking && (
                   <CardPicker
-                    cards={cards.filter((c) => owned[c.id] && c.releaseAt <= cutoff)}
+                    cards={[...eventNewCards.filter((c) => assumedHere[c.id]), ...cards].filter(
+                      (c) => ownedPlus[c.id] && c.releaseAt <= cutoff,
+                    )}
                     characters={characters}
                     fixed={fixedOwned}
                     full={fixedTotal >= MAX_FIXED}
@@ -736,6 +881,7 @@ export default function DeckHelper({
                 {usableCount < ownedCount
                   ? `보유 ${ownedCount}장 중 이 이벤트가 끝나기 전에 출시된 ${usableCount}장으로 계산해요. `
                   : `보유 ${ownedCount}장으로 계산해요. `}
+                {assumedCount > 0 && `출시 전 신규 카드 ${assumedCount}장도 가졌다고 치고 함께 계산해요. `}
                 특훈, 마스터 랭크, 스킬 레벨, 사이드 스토리는 보유 카드 체크 화면에서 입력한 값을 씁니다.
                 {skillUnset > 0 && (
                   <>
@@ -857,6 +1003,7 @@ function Results({
   const isTeamLive = result.liveType === "multi" || result.liveType === "cheerful";
   const teamUsed = result.teammatesUsed ?? 0;
   const excluded = result.excludedByRelease ?? 0;
+  const assumed = saved.assumed ?? [];
 
   return (
     <section className="result" aria-labelledby="best-deck">
@@ -871,6 +1018,12 @@ function Results({
           {result.metaSource === "estimated" && <span className="est-badge">추정</span>}
           {result.metaSource === "average" && <span className="est-badge">평균</span>}
         </p>
+        {assumed.length > 0 && (
+          <p className="hint">
+            출시 전 신규 카드 {assumed.length}장을 가졌다고 치고 계산했어요. 덱에 들어간 출시 전 카드에는 &quot;출시 전&quot;이라고
+            표시돼요.
+          </p>
+        )}
         {excluded > 0 && (
           <p className="hint">이 이벤트가 끝난 뒤에 출시된 보유 카드 {excluded}장은 빼고 계산했어요.</p>
         )}
@@ -939,6 +1092,7 @@ function Results({
               <span className="deck-card-title">{c?.title}</span>
               <span className="deck-card-meta">
                 {c && RARITY_LABEL[c.rarity]} 마랭 {dc.masterRank}
+                {assumed.includes(dc.cardId) && " · 출시 전"}
               </span>
               <span className="deck-card-meta">
                 보너스 +{dc.eventBonus}% 스킬 {dc.skillScoreUp}%
@@ -992,6 +1146,7 @@ function Results({
                         <span className="alt-card-name">{name}</span>
                         <span className="alt-card-meta">
                           {c && RARITY_LABEL[c.rarity]} 마랭 {dc.masterRank}
+                          {assumed.includes(dc.cardId) && " · 출시 전"}
                         </span>
                       </li>
                     );
