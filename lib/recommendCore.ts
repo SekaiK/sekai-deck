@@ -12,7 +12,7 @@ import {
   type MusicMeta,
   type UserCard,
 } from "sekai-calculator";
-import { DeckSearchError, searchDecks, type ScoredDeck, type SearchSpec } from "./deckSearch";
+import { DeckSearchError, evaluateDeck, searchDecks, type ScoredDeck, type SearchSpec } from "./deckSearch";
 import { clampCharacterRank, clampSkill, emptyGrowth, type Growth, type OwnedCard } from "./presets";
 import type { Region } from "./region";
 import { makeScorer, type Teammate } from "./teamScore";
@@ -142,6 +142,11 @@ export interface RecommendInput {
   teammates?: Teammate[];
   /** 실효 스킬 최소 기준(%). 이 값 이상인 덱 중에서 이벤트 포인트가 가장 높은 덱을 찾음 */
   minEffectiveSkill?: number | null;
+  /**
+   * 덱 비교용: 찾지 않고 이 덱들(카드 5장, 첫 카드가 리더)을 지금 조건 그대로 평가함.
+   * 있으면 결과의 decks는 비고 evaluations에 같은 순서로 담김.
+   */
+  evaluateDecks?: number[][];
   /** 서버 (없으면 한국 서버) */
   region?: Region;
 }
@@ -173,6 +178,8 @@ export interface RecommendResult {
   minEffectiveSkill?: number;
   musicId: number;
   difficulty: string;
+  /** 덱 비교용으로 평가한 덱 (evaluateDecks와 같은 순서). 쓸 수 없는 덱은 이유를 담음 */
+  evaluations?: DeckEvaluation[];
   decks: {
     eventPoint: number;
     liveScore: number;
@@ -191,6 +198,9 @@ export interface RecommendResult {
     }[];
   }[];
 }
+
+export type ResultDeck = RecommendResult["decks"][number];
+export type DeckEvaluation = { ok: true; deck: ResultDeck } | { ok: false; error: string };
 
 /** 카드 한 장의 종합력 내역. base는 카드 레벨·특훈·마스터 랭크·사이드 스토리·캔버스를 반영한 카드 자체 값 */
 export interface CardPowerBreakdown {
@@ -222,6 +232,40 @@ const LIVE_TYPE: Record<LiveKind, LiveType> = {
   solo: LiveType.SOLO,
   auto: LiveType.AUTO,
 };
+
+/** 계산한 덱을 화면에 보낼 모양으로 정리 */
+function toResultDeck(d: ScoredDeck, liveScoreOf: (deck: DeckDetail) => number): ResultDeck {
+  return {
+    eventPoint: d.score,
+    liveScore: liveScoreOf(d),
+    power: d.power.total,
+    powerDetail: {
+      base: d.power.base,
+      areaItemBonus: d.power.areaItemBonus,
+      characterBonus: d.power.characterBonus,
+      fixtureBonus: d.power.fixtureBonus,
+      gateBonus: d.power.gateBonus,
+      honorBonus: d.power.honorBonus,
+      total: d.power.total,
+    },
+    eventBonus: d.eventBonus ?? 0,
+    cards: d.cards.map((c) => ({
+      cardId: c.cardId,
+      masterRank: c.masterRank,
+      skillScoreUp: c.skill.scoreUp,
+      eventBonus: Number(c.eventBonus ?? 0),
+      power: c.power.total,
+      powerDetail: {
+        base: c.power.base,
+        areaItemBonus: c.power.areaItemBonus,
+        characterBonus: c.power.characterBonus,
+        fixtureBonus: c.power.fixtureBonus,
+        gateBonus: c.power.gateBonus,
+        total: c.power.total,
+      },
+    })),
+  };
+}
 
 /** 데이터 받는 방법을 넣어 덱 추천 함수를 만듦 */
 export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders) {
@@ -386,6 +430,7 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
   /**
    * 덱 찾기: 이벤트 설정과 보유 카드 상세를 만들고, 빠른 탐색(lib/deckSearch.ts)으로 좋은 덱 3개를 고른다.
    * 고정 카드·캐릭터·리더 조건, 실효 스킬 기준, 월드 링크 챕터, 멀티 라이브 팀원 정보도 이 탐색에서 함께 처리한다.
+   * evaluate가 있으면 찾지 않고 그 덱들만 같은 조건으로 평가한다 (덱 비교).
    */
   async function findDecks(
     provider: DataProvider,
@@ -396,7 +441,12 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
     spec: SearchSpec,
     chapterChar: number | undefined,
     teammates: Teammate[],
-  ): Promise<{ decks: ScoredDeck[]; liveScoreOf: (deck: DeckDetail) => number }> {
+    evaluate?: number[][],
+  ): Promise<{
+    decks: ScoredDeck[];
+    liveScoreOf: (deck: DeckDetail) => number;
+    evaluations?: ({ ok: true; deck: ScoredDeck } | { ok: false; error: string })[];
+  }> {
     const eventConfig = await new EventService(provider).getEventConfig(eventId, chapterChar);
     if (eventConfig.eventType === undefined) throw new RecommendError("이벤트 종류를 알 수 없어요.");
     // 스킬 발동 순서를 라이브 종류에 맞춰 계산 (lib/teamScore.ts 설명 참고)
@@ -427,11 +477,23 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
             };
     }
 
+    const ctx = { pool, allCards, honorBonus, eventConfig, score: (d: DeckDetail) => pointOf(musicMeta, d), timeLimitMs: SEARCH_BUDGET_MS };
+
+    // 덱 비교: 찾지 않고 주어진 덱만 평가
+    if (evaluate) {
+      const evaluations = evaluate.map((ids) => {
+        try {
+          return { ok: true as const, deck: evaluateDeck(ctx, ids) };
+        } catch (e) {
+          if (e instanceof DeckSearchError) return { ok: false as const, error: e.message };
+          throw e;
+        }
+      });
+      return { decks: [], liveScoreOf, evaluations };
+    }
+
     try {
-      const decks = searchDecks(
-        { pool, allCards, honorBonus, eventConfig, score: (d) => pointOf(musicMeta, d), timeLimitMs: SEARCH_BUDGET_MS },
-        s,
-      );
+      const decks = searchDecks(ctx, s);
       return { decks, liveScoreOf };
     } catch (e) {
       if (e instanceof DeckSearchError) throw new RecommendError(e.message);
@@ -615,7 +677,12 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
     const minEffectiveSkill =
       input.minEffectiveSkill && Number(input.minEffectiveSkill) > 0 ? Number(input.minEffectiveSkill) : undefined;
 
-    const { decks, liveScoreOf } = await findDecks(
+    // 덱 비교용 평가 목록 (카드 번호 5개씩, 최대 10덱)
+    const evaluateList = Array.isArray(input.evaluateDecks)
+      ? input.evaluateDecks.slice(0, 10).map((ids) => (Array.isArray(ids) ? ids.map(Number).slice(0, 5) : []))
+      : undefined;
+
+    const { decks, liveScoreOf, evaluations } = await findDecks(
       provider,
       input.eventId,
       liveType,
@@ -630,6 +697,7 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
       },
       chapterChar,
       teammates,
+      evaluateList,
     );
 
     return {
@@ -645,36 +713,8 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
       minEffectiveSkill,
       musicId: metaSource === "average" ? RANDOM_MUSIC_ID : musicMeta.music_id,
       difficulty: musicMeta.difficulty,
-      decks: decks.map((d) => ({
-        eventPoint: d.score,
-        liveScore: liveScoreOf(d),
-        power: d.power.total,
-        powerDetail: {
-          base: d.power.base,
-          areaItemBonus: d.power.areaItemBonus,
-          characterBonus: d.power.characterBonus,
-          fixtureBonus: d.power.fixtureBonus,
-          gateBonus: d.power.gateBonus,
-          honorBonus: d.power.honorBonus,
-          total: d.power.total,
-        },
-        eventBonus: d.eventBonus ?? 0,
-        cards: d.cards.map((c) => ({
-          cardId: c.cardId,
-          masterRank: c.masterRank,
-          skillScoreUp: c.skill.scoreUp,
-          eventBonus: Number(c.eventBonus ?? 0),
-          power: c.power.total,
-          powerDetail: {
-            base: c.power.base,
-            areaItemBonus: c.power.areaItemBonus,
-            characterBonus: c.power.characterBonus,
-            fixtureBonus: c.power.fixtureBonus,
-            gateBonus: c.power.gateBonus,
-            total: c.power.total,
-          },
-        })),
-      })),
+      evaluations: evaluations?.map((e) => (e.ok ? { ok: true, deck: toResultDeck(e.deck, liveScoreOf) } : e)),
+      decks: decks.map((d) => toResultDeck(d, liveScoreOf)),
     };
   };
 }

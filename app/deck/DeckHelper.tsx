@@ -6,10 +6,14 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { EventOption, EventStatus } from "@/lib/events";
 import type { Attr, CardView, MasterSnapshot, Rarity } from "@/lib/master";
 import { emptyGrowth, type OwnedCard } from "@/lib/presets";
-import type { LiveKind, RecommendInput, RecommendResult } from "@/lib/recommendCore";
+import type { DeckEvaluation, LiveKind, RecommendInput, RecommendResult, ResultDeck } from "@/lib/recommendCore";
 import { REGIONS, regionHref, regionOfPath } from "@/lib/region";
 import type { SongOption } from "@/lib/songs";
 import { usePresets } from "../usePresets";
+import CardPicker from "./CardPicker";
+import DeckCompare, { statsOf } from "./DeckCompare";
+import { effectiveSkill, fmtSkill } from "./deckUtil";
+import { MAX_SAVED_DECKS, useSavedDecks, type SavedDeck } from "./useSavedDecks";
 import "./fixedCards.css";
 import "./pickups.css";
 import "./teammates.css";
@@ -75,15 +79,6 @@ function formatTime(sec: number) {
   return s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`;
 }
 
-/** 실효 스킬(실스업): 리더 스킬 효과 + 나머지 4명 스킬 효과 합 × 0.2 (덱의 첫 카드가 리더) */
-function effectiveSkill(deck: RecommendResult["decks"][number]) {
-  const [leader, ...rest] = deck.cards;
-  if (!leader) return 0;
-  return leader.skillScoreUp + rest.reduce((sum, c) => sum + c.skillScoreUp, 0) * 0.2;
-}
-/** 256.0 → "256", 255.6 → "255.6" */
-const fmtSkill = (n: number) => n.toFixed(1).replace(/\.0$/, "");
-
 /** 출시 전 카드를 "가졌다고 치고" 계산할 때의 기본값 (막 뽑은 상태) */
 const newPull = (card: CardView): OwnedCard => ({
   trained: card.thumbTrained !== null,
@@ -128,6 +123,8 @@ type Saved = {
   leaderChar: number | null;
   /** 가졌다고 치고 계산한 출시 전 카드 */
   assumed: number[];
+  /** 그 카드들의 육성 상태 (덱 저장용) */
+  assumedCards?: Record<number, OwnedCard>;
 };
 
 const MAX_FIXED = 5;
@@ -145,6 +142,7 @@ export default function DeckHelper({
   const { ready, presets, active, selectPreset } = usePresets();
   const region = regionOfPath(usePathname());
   const href = (p: string) => regionHref(region, p);
+  const savedDecks = useSavedDecks(region);
   // 출시된 카드 + 아직 끝나지 않은 이벤트의 출시 전 신규 카드
   const cardById = useMemo(
     () => new Map([...cards, ...events.flatMap((e) => e.newCards ?? [])].map((c) => [c.id, c])),
@@ -266,6 +264,11 @@ export default function DeckHelper({
   const leaderCharOwned = leaderOwned === null && fixedLeaderChar !== null && charsOwned.includes(fixedLeaderChar) ? fixedLeaderChar : null;
   const fixedTotal = fixedOwned.length + charsOwned.length;
 
+  // 이 이벤트에서 고를 수 있는 카드 (가졌다고 친 출시 전 카드 + 쓸 수 있는 보유 카드)
+  const pickableCards = [...eventNewCards.filter((c) => assumedHere[c.id]), ...cards].filter(
+    (c) => ownedPlus[c.id] && c.releaseAt <= cutoff,
+  );
+
   /** 출시 전 카드 가정 켜기/끄기와 값 바꾸기 */
   const toggleAssumed = (card: CardView) =>
     setAssumed((m) => {
@@ -322,29 +325,86 @@ export default function DeckHelper({
     if (!event || event.status !== next) setEventId(grouped[next][0]?.id);
   };
 
+  /** 지금 고른 계산 조건 (덱 찾기와 덱 비교에 함께 씀) */
+  const conditionInput = () =>
+    event && active
+      ? {
+          eventId: event.id,
+          liveType,
+          musicId,
+          difficulty,
+          characterRanks: active.characterRanks ?? {},
+          growth: { ...emptyGrowth(), ...active.growth },
+          worldBloomCharacterId: chapterChar ?? null,
+          // 팀원 정보는 멀티(치어풀) 라이브에서만 보냄
+          teammates: liveType === "multi" ? teammates : [],
+          region,
+        }
+      : null;
+
+  /** 결과 화면에 적는 조건 설명: 이벤트 · 곡 난이도 · 라이브 */
+  const describe = (eventIdOf: number, song: number, diff: string, live: RecommendResult["liveType"], chapter?: number) =>
+    [
+      eventById.get(eventIdOf)?.name,
+      `${songTitle.get(song) ?? `곡 ${song}`} ${diff.toUpperCase()}`,
+      RESULT_LIVE_LABEL[live] + (chapter !== undefined ? ` (${charName.get(chapter)} 챕터)` : ""),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+  /** 덱에 든 카드 중 보유하지 않고 가졌다고 친 출시 전 카드의 육성 상태 */
+  const extraFor = (cardIds: number[]) => {
+    const extra = Object.fromEntries(cardIds.filter((id) => !owned[id] && assumedHere[id]).map((id) => [id, assumedHere[id]]));
+    return Object.keys(extra).length > 0 ? extra : undefined;
+  };
+
+  /** 최적 덱 결과의 덱 하나를 저장 */
+  const saveResultDeck = (s: Saved, deck: ResultDeck, rank: number) => {
+    const ids = deck.cards.map((c) => c.cardId);
+    if (savedDecks.findSame(ids)) return;
+    const ev = eventById.get(s.result.eventId);
+    // 덱에 든 출시 전 카드(가졌다고 친 카드)는 그때의 육성 상태도 함께 저장
+    const extra = ids.filter((id) => s.assumedCards?.[id]);
+    savedDecks.add({
+      name: `${ev?.name ?? "이벤트"} ${rank === 1 ? "최적 덱" : `${rank}위 덱`}`,
+      cardIds: ids,
+      origin: "auto",
+      context: describe(s.result.eventId, s.result.musicId, s.result.difficulty, s.result.liveType, s.result.worldBloomCharacterId),
+      stats: statsOf(deck),
+      extraCards: extra.length > 0 ? Object.fromEntries(extra.map((id) => [id, s.assumedCards![id]])) : undefined,
+    });
+  };
+
+  /** 저장한 덱들을 지금 조건으로 계산 (덱 비교) */
+  const evaluateSaved = async (list: SavedDeck[]): Promise<DeckEvaluation[]> => {
+    const base = conditionInput();
+    if (!base) throw new Error("이벤트와 프리셋을 먼저 골라 주세요.");
+    // 덱에 든 출시 전 카드는 저장할 때의 육성 상태로 (보유 카드에 있으면 보유 카드 값이 우선)
+    const extra: Record<number, OwnedCard> = Object.assign({}, ...list.map((d) => d.extraCards ?? {}));
+    const result = await computeDecks({
+      ...base,
+      cards: { ...extra, ...ownedPlus },
+      evaluateDecks: list.map((d) => d.cardIds),
+    });
+    if (!result.evaluations) throw new Error("덱 비교를 계산하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    return result.evaluations;
+  };
+
   const run = async () => {
-    if (!event || !active) return;
+    const base = conditionInput();
+    if (!event || !active || !base) return;
     const id = event.id;
     setLoadingId(id);
     setErrors(({ [id]: _, ...rest }) => rest);
     try {
       const result = await computeDecks({
-        eventId: id,
-        liveType,
-        musicId,
-        difficulty,
+        ...base,
         cards: ownedPlus,
-        characterRanks: active.characterRanks ?? {},
-        growth: { ...emptyGrowth(), ...active.growth },
         fixedCardIds: fixedOwned,
         fixedLeaderId: leaderOwned,
         fixedCharacterIds: charsOwned,
         fixedLeaderCharacterId: leaderCharOwned,
-        worldBloomCharacterId: chapterChar ?? null,
-        // 팀원 정보는 멀티(치어풀) 라이브에서만 보냄
-        teammates: liveType === "multi" ? teammates : [],
         minEffectiveSkill,
-        region,
       });
       setSaved((s) => ({
         ...s,
@@ -357,6 +417,7 @@ export default function DeckHelper({
           chars: charsOwned,
           leaderChar: leaderCharOwned,
           assumed: Object.keys(assumedHere).map(Number),
+          assumedCards: assumedHere,
         },
       }));
     } catch (e) {
@@ -851,11 +912,9 @@ export default function DeckHelper({
                 </div>
                 {picking && (
                   <CardPicker
-                    cards={[...eventNewCards.filter((c) => assumedHere[c.id]), ...cards].filter(
-                      (c) => ownedPlus[c.id] && c.releaseAt <= cutoff,
-                    )}
+                    cards={pickableCards}
                     characters={characters}
-                    fixed={fixedOwned}
+                    selected={fixedOwned}
                     full={fixedTotal >= MAX_FIXED}
                     onToggle={toggleFixed}
                   />
@@ -917,12 +976,34 @@ export default function DeckHelper({
                   songTitle={songTitle}
                   fixedNow={fixedOwned}
                   onToggleFixed={toggleFixed}
+                  onSave={(deck, rank) => saveResultDeck(current, deck, rank)}
+                  isSaved={(deck) => Boolean(savedDecks.findSame(deck.cards.map((c) => c.cardId)))}
+                  saveFull={savedDecks.decks.length >= MAX_SAVED_DECKS}
                 />
               ) : (
                 loadingId !== event.id &&
                 !errors[event.id] && (
                   <p className="hint">이 이벤트는 아직 계산하지 않았어요. 조건을 고르고 최적 덱 찾기를 눌러 주세요.</p>
                 )
+              )}
+
+              {savedDecks.loaded && (
+                <DeckCompare
+                  saved={savedDecks.decks}
+                  onAdd={savedDecks.add}
+                  onRemove={savedDecks.remove}
+                  onRename={savedDecks.rename}
+                  cardById={cardById}
+                  charName={charName}
+                  characters={characters}
+                  pickable={pickableCards}
+                  extraFor={extraFor}
+                  conditionLabel={`${describe(event.id, musicId, difficulty, isCheerful && liveType === "multi" ? "cheerful" : liveType, chapterChar)}${
+                    liveType === "multi" && teammates.length > 0 ? ` · 팀원 ${teammates.length}명 입력` : ""
+                  } · "${active?.name ?? ""}" 프리셋`}
+                  conditionKey={JSON.stringify([conditionInput(), Object.keys(ownedPlus).length, active?.id])}
+                  evaluate={evaluateSaved}
+                />
               )}
             </>
           )}
@@ -988,6 +1069,9 @@ function Results({
   songTitle,
   fixedNow,
   onToggleFixed,
+  onSave,
+  isSaved,
+  saveFull,
 }: {
   saved: Saved;
   cardById: Map<number, CardView>;
@@ -995,6 +1079,11 @@ function Results({
   songTitle: Map<number, string>;
   fixedNow: number[];
   onToggleFixed: (id: number) => void;
+  /** 덱 저장 (rank: 1위, 2위…) */
+  onSave: (deck: ResultDeck, rank: number) => void;
+  isSaved: (deck: ResultDeck) => boolean;
+  /** 저장 개수가 가득 참 */
+  saveFull: boolean;
 }) {
   const { result } = saved;
   const [best, ...others] = result.decks;
@@ -1004,11 +1093,29 @@ function Results({
   const teamUsed = result.teammatesUsed ?? 0;
   const excluded = result.excludedByRelease ?? 0;
   const assumed = saved.assumed ?? [];
+  const saveButton = (deck: ResultDeck, rank: number) => {
+    const done = isSaved(deck);
+    return (
+      <button
+        type="button"
+        className="save-deck"
+        aria-pressed={done}
+        disabled={done || saveFull}
+        title={saveFull ? "저장 공간이 가득 찼어요. 아래 덱 저장·비교에서 안 쓰는 덱을 지워 주세요." : undefined}
+        onClick={() => onSave(deck, rank)}
+      >
+        {done ? "저장됨 ✓" : "이 덱 저장"}
+      </button>
+    );
+  };
 
   return (
     <section className="result" aria-labelledby="best-deck">
       <div className="result-head">
-        <h2 id="best-deck">최적 덱</h2>
+        <div className="result-title">
+          <h2 id="best-deck">최적 덱</h2>
+          {saveButton(best, 1)}
+        </div>
         <p className="sub">
           {songTitle.get(result.musicId) ?? `곡 ${result.musicId}`} {result.difficulty.toUpperCase()},{" "}
           {RESULT_LIVE_LABEL[result.liveType]} 1회 기준, &quot;{saved.presetName}&quot; 프리셋
@@ -1127,6 +1234,7 @@ function Results({
                     보너스 +{d.eventBonus.toFixed(1).replace(/\.0$/, "")}%, 종합력 {fmt(d.power)}, 실효 스킬{" "}
                     {fmtSkill(effectiveSkill(d))}%
                   </span>
+                  {saveButton(d, i + 2)}
                 </div>
                 <ol className="alt-cards">
                   {d.cards.map((dc, j) => {
@@ -1269,86 +1377,6 @@ function PowerBreakdown({
           </p>
         </>
       )}
-    </div>
-  );
-}
-
-/** 보유 카드 중에서 고정할 카드를 고르는 목록 */
-function CardPicker({
-  cards,
-  characters,
-  fixed,
-  full,
-  onToggle,
-}: {
-  cards: CardView[];
-  characters: { id: number; name: string }[];
-  fixed: number[];
-  full: boolean;
-  onToggle: (id: number) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [charId, setCharId] = useState<number | "all">("all");
-  const charName = new Map(characters.map((c) => [c.id, c.name]));
-  const q = query.trim();
-  const list = cards.filter(
-    (c) =>
-      (charId === "all" || c.characterId === charId) &&
-      (q === "" || c.title.includes(q) || (charName.get(c.characterId) ?? "").includes(q)),
-  );
-  const LIMIT = 60;
-  return (
-    <div className="picker">
-      <div className="picker-filters">
-        <label className="field">
-          <span>캐릭터</span>
-          <select value={charId} onChange={(e) => setCharId(e.target.value === "all" ? "all" : Number(e.target.value))}>
-            <option value="all">전체</option>
-            {characters
-              .filter((ch) => cards.some((c) => c.characterId === ch.id))
-              .map((ch) => (
-                <option key={ch.id} value={ch.id}>
-                  {ch.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="field grow">
-          <span>카드·캐릭터 이름</span>
-          <input type="search" value={query} placeholder="예: 미쿠, Happy Birthday" onChange={(e) => setQuery(e.target.value)} />
-        </label>
-      </div>
-      <p className="hint">
-        이 이벤트에서 쓸 수 있는 보유 카드 {list.length}장{list.length > LIMIT && ` 중 ${LIMIT}장만 보여요. 캐릭터나 이름으로 좁혀 보세요`}.
-        {full && " 이미 5장을 고정해서, 더 넣으려면 하나를 빼야 해요."} 같은 캐릭터 카드를 고르면 원래 고정한 카드와 바뀌어요.
-      </p>
-      <ul className="picker-grid">
-        {list.slice(0, LIMIT).map((c) => {
-          const on = fixed.includes(c.id);
-          return (
-            <li key={c.id}>
-              <button
-                type="button"
-                className={`picker-card attr-border-${c.attr}`}
-                aria-pressed={on}
-                disabled={!on && full && !fixed.some((id) => cards.find((x) => x.id === id)?.characterId === c.characterId)}
-                onClick={() => onToggle(c.id)}
-                title={`${charName.get(c.characterId)} ${c.title}`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={c.thumbTrained ?? c.thumbNormal} alt="" width={64} height={64} loading="lazy" />
-                <span className="picker-name">{charName.get(c.characterId)}</span>
-                <span className="picker-title">{c.title}</span>
-                {on && (
-                  <span className="pin" aria-hidden="true">
-                    📌
-                  </span>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
     </div>
   );
 }

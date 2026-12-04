@@ -53,6 +53,12 @@ export async function POST(req: Request) {
       Number(body.worldBloomCharacterId) >= 1 && Number(body.worldBloomCharacterId) <= 26 ? Number(body.worldBloomCharacterId) : null,
     teammates: parseTeammates(body.teammates),
     minEffectiveSkill: Number.isFinite(minEff) && minEff > 0 && minEff <= 1000 ? minEff : null,
+    // 덱 비교: 카드 번호 5개씩, 최대 10덱
+    evaluateDecks: Array.isArray(body.evaluateDecks)
+      ? body.evaluateDecks
+          .slice(0, 10)
+          .map((ids) => (Array.isArray(ids) ? ids.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 5) : []))
+      : undefined,
     region: regionOfRequest(req, body.region),
   };
   if (!Number.isFinite(input.eventId) || input.eventId <= 0) {

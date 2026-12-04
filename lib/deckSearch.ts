@@ -66,6 +66,43 @@ const maxOf = (m: any) => num(m?.max);
 const effectiveOf = (detail: DeckDetail) =>
   detail.cards.reduce((sum, c, i) => sum + (i === 0 ? c.skill.scoreUp : c.skill.scoreUp * 0.2), 0);
 
+/** 카드 순서 그대로(첫 카드가 리더) 덱 상세를 계산 */
+function deckDetailOf(ctx: SearchContext, order: CardDetail[]): DeckDetail {
+  return DeckCalculator.getDeckDetailByCards(
+    order,
+    ctx.allCards,
+    ctx.honorBonus,
+    ctx.eventConfig.cardBonusCountLimit,
+    ctx.eventConfig.worldBloomDifferentAttributeBonuses,
+    // 종합력 상한이 있는 이벤트(일부 월드 링크 등)는 상한을 넘는 종합력을 잘라서 계산
+    ctx.eventConfig.totalPowerLimit,
+  );
+}
+
+/**
+ * 정해진 5장 덱 하나를 그대로 평가 (저장한 덱·직접 만든 덱 비교용).
+ * 카드 순서를 바꾸지 않으며 첫 카드가 리더다.
+ */
+export function evaluateDeck(ctx: SearchContext, cardIds: number[]): ScoredDeck {
+  if (cardIds.length !== 5) throw new DeckSearchError("덱은 카드 5장으로 만들어야 해요.");
+  const byId = new Map(ctx.allCards.map((c) => [c.cardId, c]));
+  const order = cardIds.map((id) => byId.get(id));
+  const missing = order.filter((c) => !c).length;
+  if (missing > 0) {
+    throw new DeckSearchError(
+      `지금 조건에서 쓸 수 없는 카드가 ${missing}장 있어요. (보유 카드에서 빠졌거나, 고른 이벤트가 끝난 뒤에 나온 카드)`,
+    );
+  }
+  const cards = order as CardDetail[];
+  if (new Set(cards.map((c) => c.characterId)).size !== 5) {
+    throw new DeckSearchError("같은 캐릭터 카드가 두 장 들어 있어요. 한 덱에는 캐릭터마다 한 장만 넣을 수 있어요.");
+  }
+  const detail = deckDetailOf(ctx, cards);
+  const score = ctx.score(detail);
+  if (!Number.isFinite(score)) throw new DeckSearchError("이 덱의 점수를 계산하지 못했어요.");
+  return Object.assign(detail, { score });
+}
+
 export function searchDecks(ctx: SearchContext, spec: SearchSpec, limit = 3): ScoredDeck[] {
   const deadline = Date.now() + (ctx.timeLimitMs ?? 20_000);
   const byId = new Map(ctx.allCards.map((c) => [c.cardId, c]));
@@ -98,16 +135,7 @@ export function searchDecks(ctx: SearchContext, spec: SearchSpec, limit = 3): Sc
   }
 
   // ---- 덱 평가 (리더 자리 정리 포함) ----
-  const detailOf = (order: CardDetail[]) =>
-    DeckCalculator.getDeckDetailByCards(
-      order,
-      ctx.allCards,
-      ctx.honorBonus,
-      ctx.eventConfig.cardBonusCountLimit,
-      ctx.eventConfig.worldBloomDifferentAttributeBonuses,
-      // 종합력 상한이 있는 이벤트(일부 월드 링크 등)는 상한을 넘는 종합력을 잘라서 계산
-      ctx.eventConfig.totalPowerLimit,
-    );
+  const detailOf = (order: CardDetail[]) => deckDetailOf(ctx, order);
   let bestEffSeen = 0;
   const evaluate = (deck: CardDetail[]): { detail: DeckDetail; score: number; ok: boolean; eff: number } | null => {
     let order = [...deck];
