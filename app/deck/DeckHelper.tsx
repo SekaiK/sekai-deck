@@ -7,8 +7,10 @@ import type { EventOption, EventStatus } from "@/lib/events";
 import type { Attr, CardView, MasterSnapshot, Rarity } from "@/lib/master";
 import { emptyGrowth, type OwnedCard } from "@/lib/presets";
 import type { DeckEvaluation, LiveKind, RecommendInput, RecommendResult, ResultDeck } from "@/lib/recommendCore";
-import { REGIONS, regionHref, regionOfPath } from "@/lib/region";
+import { regionHref, regionOfPath } from "@/lib/region";
 import type { SongOption } from "@/lib/songs";
+import { deckFoundKey } from "../StartSteps";
+import Term from "../Term";
 import { usePresets } from "../usePresets";
 import CardPicker from "./CardPicker";
 import DeckCompare, { statsOf } from "./DeckCompare";
@@ -24,6 +26,8 @@ const RANDOM_SONG = -1;
 const REQUEST_TIMEOUT_MS = 100_000;
 /** 멀티 라이브 팀원 입력을 이 브라우저에 저장하는 이름 */
 const TEAM_KEY = "sekai-deck-kr:teammates";
+/** 덱 편성 화면의 자세한 설정을 펼쳐 두었는지 */
+const ADV_KEY = "sekai-deck-kr:deck-advanced";
 
 const RARITY_LABEL: Record<Rarity, string> = {
   rarity_4: "★4",
@@ -191,6 +195,23 @@ export default function DeckHelper({
   const [chapterByEvent, setChapterByEvent] = useState<Record<number, number>>({});
   // 출시 전 신규 카드 중 "가졌다고 치고" 계산할 카드 (보유 카드에는 저장하지 않음)
   const [assumed, setAssumed] = useState<Record<number, OwnedCard>>({});
+  // 자세한 설정 펼침 여부 (이 브라우저에 기억)
+  const [advanced, setAdvancedState] = useState(false);
+  useEffect(() => {
+    try {
+      setAdvancedState(localStorage.getItem(ADV_KEY) === "1");
+    } catch {
+      // 기본은 접힘
+    }
+  }, []);
+  const setAdvanced = (open: boolean) => {
+    setAdvancedState(open);
+    try {
+      localStorage.setItem(ADV_KEY, open ? "1" : "0");
+    } catch {
+      // 무시
+    }
+  };
   // 멀티 라이브 팀원 4명 (비워 두면 내 덱과 같다고 봄). 이 브라우저에 저장
   const [team, setTeam] = useState<TeamInput[]>(emptyTeam);
   const [teamLoaded, setTeamLoaded] = useState(false);
@@ -248,7 +269,6 @@ export default function DeckHelper({
   const growthItems = Object.keys(active?.growth?.areaItems ?? {}).length;
   const growthGates = Object.keys(active?.growth?.gates ?? {}).length;
   const growthHonors = Object.keys(active?.growth?.honors ?? {}).length;
-  const canvasCount = Object.values(owned).filter((o) => o.canvas).length;
   // 프리셋을 바꿔 보유하지 않게 되었거나, 고른 이벤트 뒤에 나온 카드는 고정에서 뺌
   const fixedOwned = fixed.filter((id) => ownedPlus[id] && cardById.has(id) && usable(id));
   const leaderOwned = fixedLeader !== null && fixedOwned.includes(fixedLeader) ? fixedLeader : null;
@@ -263,6 +283,14 @@ export default function DeckHelper({
   const charsOwned = fixedChars.filter((ch) => ownedCharIds.has(ch) && !fixedCardChars.has(ch));
   const leaderCharOwned = leaderOwned === null && fixedLeaderChar !== null && charsOwned.includes(fixedLeaderChar) ? fixedLeaderChar : null;
   const fixedTotal = fixedOwned.length + charsOwned.length;
+
+  // 자세한 설정 중 지금 적용 중인 것 (접혀 있어도 알 수 있게)
+  const advancedActive = [
+    minEffectiveSkill !== null && `실효 스킬 ${fmtSkill(minEffectiveSkill)}% 이상`,
+    fixedTotal > 0 && `고정 ${fixedTotal}개`,
+    liveType === "multi" && teammates.length > 0 && `팀원 ${teammates.length}명`,
+    assumedCount > 0 && `출시 전 카드 ${assumedCount}장`,
+  ].filter((x): x is string => Boolean(x));
 
   // 이 이벤트에서 고를 수 있는 카드 (가졌다고 친 출시 전 카드 + 쓸 수 있는 보유 카드)
   const pickableCards = [...eventNewCards.filter((c) => assumedHere[c.id]), ...cards].filter(
@@ -420,6 +448,12 @@ export default function DeckHelper({
           assumedCards: assumedHere,
         },
       }));
+      // 메인 화면의 시작 단계에 "덱 찾기 완료"로 표시
+      try {
+        localStorage.setItem(deckFoundKey(region), "1");
+      } catch {
+        // 무시
+      }
     } catch (e) {
       const err = e as Error;
       const timedOut = err.name === "TimeoutError" || err.name === "AbortError";
@@ -497,10 +531,8 @@ export default function DeckHelper({
 
             {event?.status === "future" && (
               <p className="hint">
-                미래 이벤트는 {REGIONS[region].label} 데이터에 미리 등록된 예정 정보라 일정과 보너스가 바뀔 수 있어요.
-                {eventNewCards.length > 0
-                  ? " 이 이벤트의 신규 카드는 아래에서 뽑을 카드를 골라 가졌다고 치고 계산할 수 있어요."
-                  : " 이 이벤트의 신규 카드 정보는 아직 없어서, 지금 보유한 카드로만 계산합니다."}
+                미래 이벤트는 예정 정보라 일정과 보너스가 바뀔 수 있어요.
+                {eventNewCards.length === 0 && " 신규 카드 정보는 아직 없어요."}
               </p>
             )}
 
@@ -532,16 +564,18 @@ export default function DeckHelper({
           {event && (
             <>
               <section className="deck-options" aria-label="계산 조건">
-                <label className="field">
-                  <span>프리셋</span>
-                  <select value={active?.id} onChange={(e) => selectPreset(e.target.value)}>
-                    {presets.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name || "이름 없음"} ({Object.keys(p.cards).length}장)
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {presets.length > 1 && (
+                  <label className="field">
+                    <span>프리셋</span>
+                    <select value={active?.id} onChange={(e) => selectPreset(e.target.value)}>
+                      {presets.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name || "이름 없음"} ({Object.keys(p.cards).length}장)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
 
                 {chapters.length > 0 && (
                   <label className="field">
@@ -560,7 +594,9 @@ export default function DeckHelper({
                 )}
 
                 <fieldset className="field">
-                  <legend>라이브</legend>
+                  <legend>
+                    <Term k="liveType" label="라이브" />
+                  </legend>
                   <div className="seg">
                     {(["multi", "solo", "auto"] as LiveKind[]).map((k) => (
                       <button key={k} type="button" aria-pressed={liveType === k} onClick={() => setLiveType(k)}>
@@ -569,23 +605,6 @@ export default function DeckHelper({
                     ))}
                   </div>
                 </fieldset>
-
-                <label className="field min-skill">
-                  <span>실효 스킬 최소</span>
-                  <span className="min-skill-input">
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step={1}
-                      placeholder="제한 없음"
-                      value={minSkill}
-                      onChange={(e) => setMinSkill(e.target.value)}
-                      aria-label="실효 스킬 최소 기준(%)"
-                    />
-                    %
-                  </span>
-                </label>
 
                 <label className="field grow">
                   <span>곡</span>
@@ -632,331 +651,360 @@ export default function DeckHelper({
                 </button>
               </section>
 
-              {minEffectiveSkill !== null && (
-                <p className="hint">
-                  실효 스킬이 {fmtSkill(minEffectiveSkill)}% 이상인 덱 중에서 이벤트 포인트가 가장 높은 덱을 찾아요. 비우면
-                  조건 없이 찾아요.
+              {/* 곡·챕터 관련 짧은 안내 */}
+              {chapters.length > 0 && <p className="hint">월드 링크는 고른 챕터 기준으로 계산해요.</p>}
+              {musicId === RANDOM_SONG && (
+                <p className="hint warn-song">
+                  <Term k="randomSong" />: 어떤 곡이 걸려도 평균적으로 가장 좋은 덱을 찾아요.
+                  {liveType !== "multi" && " 공방이라면 라이브도 멀티로 맞춰 주세요."}
+                </p>
+              )}
+              {selectedSong && !selectedSong.hasMeta && (
+                <p className="hint warn-song">
+                  「{selectedSong.title}」은 곡 데이터가 없어서 길이가 비슷한 곡으로 추정해요
+                  {selectedSong.knownTime ? ` (곡 길이 ${formatTime(selectedSong.knownTime)})` : ""}.
                 </p>
               )}
 
-              {chapters.length > 0 && (
+              {/* 무엇으로 계산하는지 한 줄 */}
+              <p className="hint input-status">
+                내 카드 {usableCount}장
+                {usableCount < ownedCount && ` (이 이벤트 뒤에 나온 ${ownedCount - usableCount}장 제외)`}
+                {assumedCount > 0 && ` + 출시 전 카드 ${assumedCount}장`}
+                {" · "}
+                <Term k="growth" />{" "}
+                {rankCount + growthItems + growthGates + growthHonors > 0 ? "입력함" : "입력 안 함"}
+                {skillUnset > 0 && ` · 스킬 레벨 없는 카드 ${skillUnset}장은 1로 계산`}
+                {" · "}
+                <Link href={href("/cards")}>카드 수정</Link>
+                {" · "}
+                <Link href={href("/growth")}>내실 수정</Link>
+              </p>
+
+              {/* 자세한 설정: 처음 쓰는 사람은 몰라도 되는 것들 */}
+              <div className="adv-bar">
+                <button
+                  type="button"
+                  className="adv-toggle"
+                  aria-expanded={advanced}
+                  aria-controls="adv-panel"
+                  onClick={() => setAdvanced(!advanced)}
+                >
+                  <span aria-hidden="true">{advanced ? "▾" : "▸"}</span> 자세한 설정
+                  <small>실효 스킬 조건 · 카드 고정 · 팀원{eventNewCards.length > 0 ? " · 출시 전 카드" : ""}</small>
+                </button>
+                {advancedActive.length > 0 && (
+                  <span className="adv-active">
+                    적용 중: {advancedActive.join(", ")}
+                  </span>
+                )}
+              </div>
+              {!advanced && event.status === "future" && eventNewCards.length > 0 && assumedCount === 0 && (
                 <p className="hint">
-                  월드 링크는 챕터마다 보너스 캐릭터와 서포트 덱이 달라서, 고른 챕터 기준으로 계산해요.
+                  이 이벤트의 신규 카드를 뽑을 예정이면{" "}
+                  <button type="button" className="link-btn" onClick={() => setAdvanced(true)}>
+                    자세한 설정
+                  </button>
+                  에서 뽑았다고 치고 계산할 수 있어요.
                 </p>
               )}
 
-              {eventNewCards.length > 0 && (
-                <section className="pickups" aria-label="출시 전 신규 카드">
-                  <h3>이 이벤트의 신규 카드 (출시 전)</h3>
-                  <p className="hint">
-                    아직 출시되지 않은 카드예요. 뽑을 예정인 카드를 체크하면 가졌다고 치고 계산해요. 체크한 카드는 이 계산에만
-                    쓰이고 보유 카드에는 저장되지 않아요.
-                  </p>
-                  <ul className="pickup-list">
-                    {eventNewCards.map((c) => {
-                      const a = assumed[c.id];
-                      return (
-                        <li key={c.id} className={`pickup attr-border-${c.attr}${a ? " on" : ""}`}>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={a?.trained && c.thumbTrained ? c.thumbTrained : c.thumbNormal}
-                            alt=""
-                            width={56}
-                            height={56}
-                            loading="lazy"
-                          />
-                          <label className="pickup-name">
-                            <input type="checkbox" checked={Boolean(a)} onChange={() => toggleAssumed(c)} />{" "}
-                            {charName.get(c.characterId)}
-                            <small>
-                              {RARITY_LABEL[c.rarity]} {c.title}
-                            </small>
-                          </label>
-                          {a && (
-                            <div className="pickup-opts">
-                              {c.thumbTrained && (
+              {advanced && (
+                <div id="adv-panel" className="adv-panel">
+                  <label className="field min-skill">
+                    <span>
+                      <Term k="minEffectiveSkill" />
+                    </span>
+                    <span className="min-skill-input">
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step={1}
+                        placeholder="제한 없음"
+                        value={minSkill}
+                        onChange={(e) => setMinSkill(e.target.value)}
+                        aria-label="실효 스킬 최소 기준(%)"
+                      />
+                      %
+                    </span>
+                  </label>
+                  {minEffectiveSkill !== null && (
+                    <p className="hint">실효 스킬 {fmtSkill(minEffectiveSkill)}% 이상인 덱 중에서 가장 좋은 덱을 찾아요.</p>
+                  )}
+
+                {eventNewCards.length > 0 && (
+                  <section className="pickups" aria-label="출시 전 신규 카드">
+                    <h3>
+                      <Term k="pickups" label="이 이벤트의 신규 카드 (출시 전)" />
+                    </h3>
+                    <p className="hint">뽑을 카드를 체크하면 뽑았다고 치고 계산해요.</p>
+                    <ul className="pickup-list">
+                      {eventNewCards.map((c) => {
+                        const a = assumed[c.id];
+                        return (
+                          <li key={c.id} className={`pickup attr-border-${c.attr}${a ? " on" : ""}`}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={a?.trained && c.thumbTrained ? c.thumbTrained : c.thumbNormal}
+                              alt=""
+                              width={56}
+                              height={56}
+                              loading="lazy"
+                            />
+                            <label className="pickup-name">
+                              <input type="checkbox" checked={Boolean(a)} onChange={() => toggleAssumed(c)} />{" "}
+                              {charName.get(c.characterId)}
+                              <small>
+                                {RARITY_LABEL[c.rarity]} {c.title}
+                              </small>
+                            </label>
+                            {a && (
+                              <div className="pickup-opts">
+                                {c.thumbTrained && (
+                                  <label>
+                                    <input
+                                      type="checkbox"
+                                      checked={a.trained}
+                                      onChange={(e) => setAssumedDetail(c.id, { trained: e.target.checked })}
+                                    />
+                                    특훈
+                                  </label>
+                                )}
                                 <label>
-                                  <input
-                                    type="checkbox"
-                                    checked={a.trained}
-                                    onChange={(e) => setAssumedDetail(c.id, { trained: e.target.checked })}
-                                  />
-                                  특훈
+                                  마랭
+                                  <select
+                                    value={a.masterRank}
+                                    onChange={(e) => setAssumedDetail(c.id, { masterRank: Number(e.target.value) })}
+                                  >
+                                    {[0, 1, 2, 3, 4, 5].map((n) => (
+                                      <option key={n} value={n}>
+                                        {n}
+                                      </option>
+                                    ))}
+                                  </select>
                                 </label>
-                              )}
-                              <label>
-                                마랭
-                                <select
-                                  value={a.masterRank}
-                                  onChange={(e) => setAssumedDetail(c.id, { masterRank: Number(e.target.value) })}
-                                >
-                                  {[0, 1, 2, 3, 4, 5].map((n) => (
-                                    <option key={n} value={n}>
-                                      {n}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                              <label>
-                                스킬
-                                <select
-                                  value={a.skillLevel ?? 1}
-                                  onChange={(e) => setAssumedDetail(c.id, { skillLevel: Number(e.target.value) })}
-                                >
-                                  {[1, 2, 3, 4].map((n) => (
-                                    <option key={n} value={n}>
-                                      {n}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  <div className="pickup-actions">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setAssumed((m) => {
-                          const next = { ...m };
-                          for (const c of eventNewCards) if (!next[c.id]) next[c.id] = newPull(c);
-                          return next;
-                        })
-                      }
-                    >
-                      모두 체크
-                    </button>
-                    {assumedCount > 0 && (
+                                <label>
+                                  스킬
+                                  <select
+                                    value={a.skillLevel ?? 1}
+                                    onChange={(e) => setAssumedDetail(c.id, { skillLevel: Number(e.target.value) })}
+                                  >
+                                    {[1, 2, 3, 4].map((n) => (
+                                      <option key={n} value={n}>
+                                        {n}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <div className="pickup-actions">
                       <button
                         type="button"
                         onClick={() =>
                           setAssumed((m) => {
                             const next = { ...m };
-                            for (const c of eventNewCards) delete next[c.id];
+                            for (const c of eventNewCards) if (!next[c.id]) next[c.id] = newPull(c);
                             return next;
                           })
                         }
                       >
-                        체크 해제
+                        모두 체크
+                      </button>
+                      {assumedCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAssumed((m) => {
+                              const next = { ...m };
+                              for (const c of eventNewCards) delete next[c.id];
+                              return next;
+                            })
+                          }
+                        >
+                          체크 해제
+                        </button>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {liveType === "multi" && (
+                  <details className="team" open={teammates.length > 0}>
+                    <summary>
+                      <Term k="teammates" label={`팀원 정보 (${isCheerful ? "치어풀" : "멀티"} 라이브)`} />
+                      <span className="team-count">
+                        {teammates.length > 0 ? `${teammates.length}명 입력됨` : "입력하지 않으면 5명 모두 내 덱과 같다고 계산"}
+                      </span>
+                    </summary>
+                    <p className="hint">팀원의 종합력과 실효 스킬을 넣어 주세요. 비운 칸은 내 덱과 같다고 계산해요.</p>
+                    <div className="team-grid">
+                      {team.map((t, i) => (
+                        <fieldset key={i} className="team-row">
+                          <legend>팀원 {i + 1}</legend>
+                          <label>
+                            종합력
+                            <input
+                              className="team-power"
+                              inputMode="numeric"
+                              placeholder="예: 250000"
+                              value={t.power}
+                              onChange={(e) => setTeamField(i, "power", e.target.value.replace(/[^\d,]/g, ""))}
+                            />
+                          </label>
+                          <label>
+                            실효 스킬
+                            <input
+                              className="team-skill"
+                              inputMode="decimal"
+                              placeholder="예: 200"
+                              value={t.skill}
+                              onChange={(e) => setTeamField(i, "skill", e.target.value.replace(/[^\d.]/g, ""))}
+                            />
+                            %
+                          </label>
+                        </fieldset>
+                      ))}
+                    </div>
+                    <div className="team-actions">
+                      <button type="button" onClick={() => setTeam(emptyTeam())}>
+                        팀원 정보 비우기
+                      </button>
+                    </div>
+                  </details>
+                )}
+
+                <section className="fixed-cards" aria-label="고정할 카드">
+                  <div className="fixed-head">
+                    <h3>
+                      <Term k="fixedCards" label="고정할 카드·캐릭터" />
+                    </h3>
+                    <p className="hint">
+                      최대 {MAX_FIXED}개까지, 하나는 리더로 정할 수 있어요. 캐릭터만 고르면 그 캐릭터의 가장 좋은 카드를 골라 줘요.
+                    </p>
+                  </div>
+                  {fixedTotal > 0 && (
+                    <ul className="fixed-list">
+                      {fixedOwned.map((id) => {
+                        const c = cardById.get(id)!;
+                        return (
+                          <li key={id} className={`fixed-chip attr-border-${c.attr}`}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={c.thumbTrained ?? c.thumbNormal} alt="" width={40} height={40} />
+                            <span className="fixed-name">
+                              {charName.get(c.characterId)}
+                              <small>{c.title}</small>
+                            </span>
+                            <button
+                              type="button"
+                              className="fixed-leader"
+                              aria-pressed={leaderOwned === id}
+                              onClick={() => setLeaderCard(leaderOwned === id ? null : id)}
+                            >
+                              리더
+                            </button>
+                            <button
+                              type="button"
+                              className="fixed-remove"
+                              aria-label={`${charName.get(c.characterId)} ${c.title} 고정 해제`}
+                              onClick={() => toggleFixed(id)}
+                            >
+                              ✕
+                            </button>
+                          </li>
+                        );
+                      })}
+                      {charsOwned.map((ch) => {
+                        const character = characters.find((x) => x.id === ch);
+                        return (
+                          <li key={`c-${ch}`} className="fixed-chip fixed-char" style={{ "--char": character?.color } as CSSProperties}>
+                            <span className="fixed-char-dot" aria-hidden="true" />
+                            <span className="fixed-name">
+                              {character?.name}
+                              <small>캐릭터 고정 (가장 좋은 카드 자동)</small>
+                            </span>
+                            <button
+                              type="button"
+                              className="fixed-leader"
+                              aria-pressed={leaderCharOwned === ch}
+                              onClick={() => setLeaderChar(leaderCharOwned === ch ? null : ch)}
+                            >
+                              리더
+                            </button>
+                            <button
+                              type="button"
+                              className="fixed-remove"
+                              aria-label={`${character?.name} 캐릭터 고정 해제`}
+                              onClick={() => removeFixedChar(ch)}
+                            >
+                              ✕
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  <div className="fixed-actions">
+                    <button type="button" onClick={() => setPicking((p) => !p)} aria-expanded={picking}>
+                      {picking ? "카드 고르기 닫기" : "+ 고정할 카드 고르기"}
+                    </button>
+                    <select
+                      className="fixed-char-select"
+                      value=""
+                      aria-label="고정할 캐릭터"
+                      disabled={fixedTotal >= MAX_FIXED}
+                      onChange={(e) => {
+                        if (e.target.value) addFixedChar(Number(e.target.value));
+                      }}
+                    >
+                      <option value="">+ 캐릭터만 고정</option>
+                      {units.map((u) => (
+                        <optgroup key={u.unit} label={u.name}>
+                          {characters
+                            .filter((ch) => ch.unit === u.unit && ownedCharIds.has(ch.id))
+                            .map((ch) => (
+                              <option
+                                key={ch.id}
+                                value={ch.id}
+                                disabled={charsOwned.includes(ch.id) || fixedCardChars.has(ch.id)}
+                              >
+                                {ch.name}
+                              </option>
+                            ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                    {fixedTotal > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFixed([]);
+                          setFixedLeader(null);
+                          setFixedChars([]);
+                          setFixedLeaderChar(null);
+                        }}
+                      >
+                        고정 모두 해제
                       </button>
                     )}
                   </div>
-                </section>
-              )}
-
-              {liveType === "multi" && (
-                <details className="team" open={teammates.length > 0}>
-                  <summary>
-                    팀원 정보 ({isCheerful ? "치어풀" : "멀티"} 라이브)
-                    <span className="team-count">
-                      {teammates.length > 0 ? `${teammates.length}명 입력됨` : "입력하지 않으면 5명 모두 내 덱과 같다고 계산"}
-                    </span>
-                  </summary>
-                  <p className="hint">
-                    함께 라이브할 팀원 4명의 종합력과 실효 스킬(리더 스킬 + 나머지 4명 스킬 합 × 0.2)을 넣으면, 팀원 스킬과 종합력
-                    합에 따른 점수 변화를 반영해 최적 덱을 찾아요. 앵콜(6번째 스킬)은 5명 중 종합력이 가장 높은 사람의 실효 스킬로
-                    계산해요. 비워 둔 팀원은 내 덱과 같은 값으로 계산해요. 입력한 값은 이 브라우저에 저장돼요.
-                  </p>
-                  <div className="team-grid">
-                    {team.map((t, i) => (
-                      <fieldset key={i} className="team-row">
-                        <legend>팀원 {i + 1}</legend>
-                        <label>
-                          종합력
-                          <input
-                            className="team-power"
-                            inputMode="numeric"
-                            placeholder="예: 250000"
-                            value={t.power}
-                            onChange={(e) => setTeamField(i, "power", e.target.value.replace(/[^\d,]/g, ""))}
-                          />
-                        </label>
-                        <label>
-                          실효 스킬
-                          <input
-                            className="team-skill"
-                            inputMode="decimal"
-                            placeholder="예: 200"
-                            value={t.skill}
-                            onChange={(e) => setTeamField(i, "skill", e.target.value.replace(/[^\d.]/g, ""))}
-                          />
-                          %
-                        </label>
-                      </fieldset>
-                    ))}
-                  </div>
-                  <div className="team-actions">
-                    <button type="button" onClick={() => setTeam(emptyTeam())}>
-                      팀원 정보 비우기
-                    </button>
-                  </div>
-                </details>
-              )}
-
-              <section className="fixed-cards" aria-label="고정할 카드">
-                <div className="fixed-head">
-                  <h3>고정할 카드·캐릭터</h3>
-                  <p className="hint">
-                    꼭 넣고 싶은 카드를 고르면 그 카드를 넣은 채로 나머지 자리를 가장 좋게 채워요. 카드 대신 캐릭터만 고르면 그
-                    캐릭터의 보유 카드 중 이 이벤트에서 가장 좋은 카드를 골라 줘요. 카드와 캐릭터를 합쳐 최대 {MAX_FIXED}개, 그중
-                    하나는 리더로 고정할 수 있어요.
-                  </p>
-                </div>
-                {fixedTotal > 0 && (
-                  <ul className="fixed-list">
-                    {fixedOwned.map((id) => {
-                      const c = cardById.get(id)!;
-                      return (
-                        <li key={id} className={`fixed-chip attr-border-${c.attr}`}>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={c.thumbTrained ?? c.thumbNormal} alt="" width={40} height={40} />
-                          <span className="fixed-name">
-                            {charName.get(c.characterId)}
-                            <small>{c.title}</small>
-                          </span>
-                          <button
-                            type="button"
-                            className="fixed-leader"
-                            aria-pressed={leaderOwned === id}
-                            onClick={() => setLeaderCard(leaderOwned === id ? null : id)}
-                          >
-                            리더
-                          </button>
-                          <button
-                            type="button"
-                            className="fixed-remove"
-                            aria-label={`${charName.get(c.characterId)} ${c.title} 고정 해제`}
-                            onClick={() => toggleFixed(id)}
-                          >
-                            ✕
-                          </button>
-                        </li>
-                      );
-                    })}
-                    {charsOwned.map((ch) => {
-                      const character = characters.find((x) => x.id === ch);
-                      return (
-                        <li key={`c-${ch}`} className="fixed-chip fixed-char" style={{ "--char": character?.color } as CSSProperties}>
-                          <span className="fixed-char-dot" aria-hidden="true" />
-                          <span className="fixed-name">
-                            {character?.name}
-                            <small>캐릭터 고정 (가장 좋은 카드 자동)</small>
-                          </span>
-                          <button
-                            type="button"
-                            className="fixed-leader"
-                            aria-pressed={leaderCharOwned === ch}
-                            onClick={() => setLeaderChar(leaderCharOwned === ch ? null : ch)}
-                          >
-                            리더
-                          </button>
-                          <button
-                            type="button"
-                            className="fixed-remove"
-                            aria-label={`${character?.name} 캐릭터 고정 해제`}
-                            onClick={() => removeFixedChar(ch)}
-                          >
-                            ✕
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                <div className="fixed-actions">
-                  <button type="button" onClick={() => setPicking((p) => !p)} aria-expanded={picking}>
-                    {picking ? "카드 고르기 닫기" : "+ 고정할 카드 고르기"}
-                  </button>
-                  <select
-                    className="fixed-char-select"
-                    value=""
-                    aria-label="고정할 캐릭터"
-                    disabled={fixedTotal >= MAX_FIXED}
-                    onChange={(e) => {
-                      if (e.target.value) addFixedChar(Number(e.target.value));
-                    }}
-                  >
-                    <option value="">+ 캐릭터만 고정</option>
-                    {units.map((u) => (
-                      <optgroup key={u.unit} label={u.name}>
-                        {characters
-                          .filter((ch) => ch.unit === u.unit && ownedCharIds.has(ch.id))
-                          .map((ch) => (
-                            <option
-                              key={ch.id}
-                              value={ch.id}
-                              disabled={charsOwned.includes(ch.id) || fixedCardChars.has(ch.id)}
-                            >
-                              {ch.name}
-                            </option>
-                          ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                  {fixedTotal > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFixed([]);
-                        setFixedLeader(null);
-                        setFixedChars([]);
-                        setFixedLeaderChar(null);
-                      }}
-                    >
-                      고정 모두 해제
-                    </button>
+                  {picking && (
+                    <CardPicker
+                      cards={pickableCards}
+                      characters={characters}
+                      selected={fixedOwned}
+                      full={fixedTotal >= MAX_FIXED}
+                      onToggle={toggleFixed}
+                    />
                   )}
+                </section>
                 </div>
-                {picking && (
-                  <CardPicker
-                    cards={pickableCards}
-                    characters={characters}
-                    selected={fixedOwned}
-                    full={fixedTotal >= MAX_FIXED}
-                    onToggle={toggleFixed}
-                  />
-                )}
-              </section>
-
-              {musicId === RANDOM_SONG && (
-                <p className="hint warn-song">
-                  공방처럼 곡이 랜덤으로 정해질 때 기준이에요. {REGIONS[region].label}에 나온 곡 전체를 고른 난이도로 평균 낸 가상의 곡으로
-                  계산해서, 어떤 곡이 걸려도 평균적으로 포인트가 가장 높은 덱을 찾아요.
-                  {liveType !== "multi" && " 공방은 멀티 라이브라 라이브 종류도 멀티로 맞추는 게 좋아요."}
-                </p>
               )}
-              {selectedSong && !selectedSong.hasMeta && (
-                <p className="hint warn-song">
-                  「{selectedSong.title}」 곡은 점수 계산용 곡 데이터가 없어서, 길이가 비슷한 곡 15개의 값으로 추정해 계산해요.{" "}
-                  {selectedSong.knownTime
-                    ? `곡 길이는 ${formatTime(selectedSong.knownTime)} 기준이에요.`
-                    : "곡 길이는 노트 수로 추정해요."}
-                </p>
-              )}
-              <p className="hint input-status">
-                {usableCount < ownedCount
-                  ? `보유 ${ownedCount}장 중 이 이벤트가 끝나기 전에 출시된 ${usableCount}장으로 계산해요. `
-                  : `보유 ${ownedCount}장으로 계산해요. `}
-                {assumedCount > 0 && `출시 전 신규 카드 ${assumedCount}장도 가졌다고 치고 함께 계산해요. `}
-                특훈, 마스터 랭크, 스킬 레벨, 사이드 스토리는 보유 카드 체크 화면에서 입력한 값을 씁니다.
-                {skillUnset > 0 && (
-                  <>
-                    {" "}
-                    스킬 레벨이 없는 카드 {skillUnset}장은 1로 계산해요. <Link href={href("/cards")}>입력하러 가기</Link>
-                  </>
-                )}
-              </p>
-              <p className="hint">
-                {rankCount + growthItems + growthGates + growthHonors > 0
-                  ? `내실은 캐릭터 랭크 ${rankCount}/${characters.length}명, 에어리어 아이템 ${growthItems}개, 마이세카이 게이트 ${growthGates}개, 칭호 ${growthHonors}개를 반영합니다. `
-                  : "내실이 입력되지 않아 캐릭터 랭크는 모두 1, 에어리어 아이템·마이세카이·칭호 보너스 없이 계산합니다. "}
-                {rankCount > 0 && rankCount < characters.length && "입력하지 않은 캐릭터 랭크는 1로 계산해요. "}
-                {canvasCount > 0 && `캔버스를 만든 카드 ${canvasCount}장도 반영해요. `}
-                <Link href={href("/growth")}>{rankCount + growthItems + growthGates + growthHonors > 0 ? "내실 수정" : "내실 입력하러 가기"}</Link>
-              </p>
 
               {loadingId === event.id && (
                 <p className="hint">
@@ -1126,18 +1174,13 @@ function Results({
           {result.metaSource === "average" && <span className="est-badge">평균</span>}
         </p>
         {assumed.length > 0 && (
-          <p className="hint">
-            출시 전 신규 카드 {assumed.length}장을 가졌다고 치고 계산했어요. 덱에 들어간 출시 전 카드에는 &quot;출시 전&quot;이라고
-            표시돼요.
-          </p>
+          <p className="hint">출시 전 카드 {assumed.length}장을 뽑았다고 치고 계산했어요.</p>
         )}
         {excluded > 0 && (
-          <p className="hint">이 이벤트가 끝난 뒤에 출시된 보유 카드 {excluded}장은 빼고 계산했어요.</p>
+          <p className="hint">이 이벤트 뒤에 나온 카드 {excluded}장은 뺐어요.</p>
         )}
         {result.minEffectiveSkill !== undefined && (
-          <p className="hint">
-            실효 스킬 {fmtSkill(result.minEffectiveSkill)}% 이상인 덱만 골랐어요. 아래 다른 후보도 모두 이 조건을 채워요.
-          </p>
+          <p className="hint">실효 스킬 {fmtSkill(result.minEffectiveSkill)}% 이상인 덱만 골랐어요.</p>
         )}
         {saved.fixed.length + saved.chars.length > 0 && (
           <p className="hint">
@@ -1159,23 +1202,33 @@ function Results({
 
       <dl className="stats">
         <div className="stat-main">
-          <dt>예상 이벤트 포인트</dt>
+          <dt>
+            <Term k="eventPoint" label="예상 이벤트 포인트" />
+          </dt>
           <dd>{fmt(best.eventPoint)}</dd>
         </div>
         <div>
-          <dt>이벤트 보너스</dt>
+          <dt>
+            <Term k="eventBonus" />
+          </dt>
           <dd>+{best.eventBonus.toFixed(1).replace(/\.0$/, "")}%</dd>
         </div>
         <div>
-          <dt>종합력</dt>
+          <dt>
+            <Term k="power" />
+          </dt>
           <dd>{fmt(best.power)}</dd>
         </div>
-        <div title="리더 스킬 효과 + 나머지 4명 스킬 효과 합 × 0.2">
-          <dt>실효 스킬</dt>
+        <div>
+          <dt>
+            <Term k="effectiveSkill" />
+          </dt>
           <dd>{fmtSkill(effectiveSkill(best))}%</dd>
         </div>
         <div>
-          <dt>예상 점수</dt>
+          <dt>
+            <Term k="liveScore" />
+          </dt>
           <dd>{fmt(best.liveScore)}</dd>
         </div>
       </dl>
@@ -1266,7 +1319,8 @@ function Results({
         </details>
       )}
 
-      <p className="assume">
+      <details className="assume">
+        <summary>계산 기준 보기</summary>
         라이브 보너스(에너지) 미사용, 카드 레벨 최대 기준입니다. 카드는 이 이벤트가 끝나기 전에 출시된 보유 카드만 쓰고, 육성
         상태와 내실은 지금 입력한 값으로 계산해요. 실효 스킬은 리더 스킬 효과에 나머지 4명 스킬 효과 합의 0.2배를 더한 값이에요.
         {isTeamLive
@@ -1283,7 +1337,7 @@ function Results({
         {result.metaSource === "average" &&
           ` 랜덤 곡은 이 서버 곡 ${result.averagedSongs}곡의 ${result.difficulty.toUpperCase()} 평균 기준이라, 실제로 걸린 곡에 따라 포인트가 위아래로 달라져요.`}
         {result.metaSource === "fallback" && " 선택한 곡의 점수 데이터를 불러오지 못해 혼자 놀이 엔비 EXPERT 기준으로 계산했습니다."}
-      </p>
+      </details>
     </section>
   );
 }

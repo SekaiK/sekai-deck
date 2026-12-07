@@ -1,0 +1,54 @@
+/* ---------- 용어 설명 ⓘ ---------- */
+.term {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.term-alt {
+  font-size: 0.85em;
+  color: var(--muted);
+  font-weight: 400;
+}
+.term-i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  font-style: italic;
+  line-height: 16px;
+  text-align: center;
+  cursor: pointer;
+}
+.term-i[aria-expanded="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.term-pop {
+  position: fixed;
+  z-index: 100;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+  font-size: 13px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.6;
+  text-align: left;
+  white-space: normal;
+  letter-spacing: 0;
+}
+.term-pop strong {
+  display: block;
+  margin-bottom: 2px;
+}

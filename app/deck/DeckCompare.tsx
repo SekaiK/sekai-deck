@@ -5,6 +5,8 @@ import { useMemo, useState } from "react";
 import type { CardView, Rarity } from "@/lib/master";
 import type { OwnedCard } from "@/lib/presets";
 import type { DeckEvaluation, ResultDeck } from "@/lib/recommendCore";
+import type { GlossaryKey } from "@/lib/glossary";
+import Term from "../Term";
 import CardPicker from "./CardPicker";
 import { effectiveSkill, fmtInt, fmtSkill } from "./deckUtil";
 import { MAX_SAVED_DECKS, type DeckStats, type SavedDeck } from "./useSavedDecks";
@@ -22,13 +24,12 @@ const RARITY_LABEL: Record<Rarity, string> = {
 };
 
 type Metric = {
-  key: string;
+  key: GlossaryKey;
   label: string;
   value: (d: ResultDeck) => number;
   show: (n: number) => string;
   /** 차이 표시 */
   diff: (n: number) => string;
-  help?: string;
 };
 
 const METRICS: Metric[] = [
@@ -38,7 +39,6 @@ const METRICS: Metric[] = [
     value: (d) => d.eventPoint,
     show: (n) => `${fmtInt(n)}pt`,
     diff: (n) => `${fmtInt(n)}pt`,
-    help: "라이브 1회에 받는 이벤트 포인트. 이벤트를 달릴 때 가장 중요한 값이에요.",
   },
   {
     key: "liveScore",
@@ -67,7 +67,6 @@ const METRICS: Metric[] = [
     value: (d) => effectiveSkill(d),
     show: (n) => `${fmtSkill(n)}%`,
     diff: (n) => `${fmtSkill(n)}%p`,
-    help: "리더 스킬 효과 + 나머지 4명 스킬 효과 합 × 0.2",
   },
   {
     key: "leaderSkill",
@@ -236,9 +235,7 @@ export default function DeckCompare({
       <div className="compare-head">
         <h2 id="compare-title">덱 저장·비교</h2>
         <p className="hint">
-          최적 덱 결과에서 &quot;이 덱 저장&quot;을 누르거나 아래에서 덱을 직접 만들어 저장한 뒤, 비교할 덱을 골라 비교하기를
-          누르세요. 비교는 저장할 때 값이 아니라 <strong>지금 고른 이벤트·곡·라이브 조건</strong>으로 다시 계산해요. 저장한 덱은 이
-          브라우저에 보관돼요.
+          덱을 저장하거나 직접 만든 뒤, 골라서 비교하세요. <strong>지금 고른 이벤트·곡 기준</strong>으로 다시 계산해요.
         </p>
       </div>
 
@@ -336,10 +333,7 @@ export default function DeckCompare({
       {building && (
         <div className="builder">
           <h3>덱 직접 만들기</h3>
-          <p className="hint">
-            카드 5장을 고르세요. 첫 번째 카드가 리더예요. 다른 카드의 &quot;리더&quot;를 누르면 리더를 바꿀 수 있어요. 지금 고른
-            이벤트에서 쓸 수 있는 보유 카드만 고를 수 있어요.
-          </p>
+          <p className="hint">카드 5장을 고르세요. 첫 번째 카드가 리더예요.</p>
           <ol className="builder-slots">
             {Array.from({ length: 5 }, (_, i) => {
               const id = draft[i];
@@ -528,8 +522,8 @@ function CompareTable({
           <tbody>
             {METRICS.map((m) => (
               <tr key={m.key}>
-                <th scope="row" title={m.help}>
-                  {m.label}
+                <th scope="row">
+                  <Term k={m.key} label={m.label} />
                 </th>
                 {rows.map((r) => {
                   if (!r.ev.ok) {
@@ -571,10 +565,7 @@ function CompareTable({
           </tbody>
         </table>
       </div>
-      <p className="hint">
-        초록색이 그 항목에서 가장 높은 덱이에요. 이벤트 포인트는 이벤트 보너스와 점수(종합력·스킬)를 모두 반영한 값이라, 이벤트를
-        달릴 때는 이벤트 포인트가 높은 덱이 가장 좋아요. 점수만 중요할 때(챌린지 라이브 등)는 예상 점수를 보세요.
-      </p>
+      <p className="hint">초록색이 그 항목 1등이에요. 이벤트를 달릴 때는 예상 이벤트 포인트가 높은 덱이 가장 좋아요.</p>
     </div>
   );
 }

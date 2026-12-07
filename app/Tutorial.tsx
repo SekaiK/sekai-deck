@@ -103,7 +103,7 @@ const STEPS: Step[] = [
     pageName: "보유 카드 체크",
     title: "가진 카드를 5장 이상 추가하세요",
     body:
-      "게임의 카드 목록 화면을 캡처했다면 '스크린샷으로 보유 카드 추가'를, 직접 고르려면 '체크 시작'을 누르고 카드를 눌러 체크하세요. 5장이 되면 다음으로 넘어가요.",
+      "게임의 카드 목록 화면을 캡처했다면 '스크린샷으로 보유 카드 추가'를, 직접 고르려면 '수동으로 카드 수정하기'를 누르고 카드를 눌러 체크하세요. 5장이 되면 다음으로 넘어가요.",
     targets: () => [
       ...Array.from(document.querySelectorAll(".shot-toggle")),
       ...Array.from(document.querySelectorAll(".listbar-actions > button[aria-pressed]")),
@@ -353,3 +353,4 @@ export function TutorialStartButton() {
     </button>
   );
 }
+

@@ -5,8 +5,9 @@ import { useMemo, useState, type CSSProperties } from "react";
 import type { Attr, CardView, MasterSnapshot, Rarity, Unit } from "@/lib/master";
 import type { OwnedCard } from "@/lib/presets";
 import ScreenshotImport from "./cards/ScreenshotImport";
-import { REGIONS, regionOfPath } from "@/lib/region";
+import { regionOfPath } from "@/lib/region";
 import PresetBar from "./PresetBar";
+import Term from "./Term";
 import { usePresets } from "./usePresets";
 
 const ATTR_LABEL: Record<Attr, string> = {
@@ -120,7 +121,7 @@ export default function CardBrowser({ snapshot }: { snapshot: MasterSnapshot }) 
       <header className="masthead">
         <h1>보유 카드 체크하기</h1>
         <p className="sub">
-          {REGIONS[region].label} 카드 {cards.length.toLocaleString()}장. 체크 시작을 누른 뒤 가진 카드를 눌러 주세요.
+          게임 카드 목록을 캡처해서 올리면 한 번에 들어가요. 직접 고르려면 &quot;수동으로 카드 수정하기&quot;를 눌러 주세요.
           {region === "jp" && " 한국판에 아직 없는 카드는 일본어 이름으로 보여요."}
         </p>
       </header>
@@ -335,21 +336,19 @@ export default function CardBrowser({ snapshot }: { snapshot: MasterSnapshot }) 
             onClick={() => setCheckMode((m) => !m)}
             disabled={!presetApi.ready}
           >
-            {checkMode ? "체크 끝내기" : "체크 시작"}
+            {checkMode ? "수정 끝내기" : "수동으로 카드 수정하기"}
           </button>
         </div>
       </div>
 
       {checkMode ? (
         <p className="hint">
-          카드를 누르면 보유로 체크됩니다. 체크한 카드는 특훈 여부, 스킬 레벨, 마이세카이 캔버스 제작 여부, 사이드 스토리
-          전편·후편 읽음 여부, 마스터 랭크를 고를 수 있어요. &quot;모두 최대치&quot;는 보이는 보유 카드를 특훈·스킬 레벨
-          4·마스터 랭크 5·캔버스·사이드 스토리 완료로 한 번에 바꿔요. 필터로 범위를 좁혀서 쓸 수 있어요.
+          가진 카드를 누르면 체크돼요. 체크한 카드 아래에서 <Term k="trained" />, <Term k="skillLevel" />,{" "}
+          <Term k="masterRank" />, <Term k="canvas" label="캔버스" />, <Term k="sideStory" />를 바꿀 수 있어요.
         </p>
       ) : (
         <p className="hint card-detail-tip">
-          💡 카드마다 <strong>마이세카이 캔버스</strong>, <strong>사이드 스토리</strong>(전편·후편), 특훈, 스킬 레벨, 마스터 랭크는{" "}
-          <strong>체크 시작</strong>을 누른 뒤 보유로 체크한 카드 아래에서 확인하고 바꿀 수 있어요.
+          💡 캔버스·사이드 스토리·특훈·마스터 랭크는 <strong>수동으로 카드 수정하기</strong>를 누르면 카드 아래에서 바꿀 수 있어요.
         </p>
       )}
 
@@ -528,3 +527,4 @@ function CardTile({
     </li>
   );
 }
+

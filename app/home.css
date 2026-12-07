@@ -76,3 +76,150 @@
   border-color: var(--line);
   color: var(--muted);
 }
+
+
+/* ---------- 바로 찾기 + 시작 3단계 ---------- */
+.quick {
+  margin-top: 28px;
+  padding: 22px 24px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--paper);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+.quick-body {
+  min-width: 0;
+}
+.quick-label {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.75;
+}
+.quick h2 {
+  margin: 4px 0 0;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+.quick-bonus {
+  margin: 6px 0 0;
+  font-size: 14px;
+  opacity: 0.85;
+}
+.quick-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 24px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.quick-btn:hover {
+  opacity: 0.92;
+}
+.quick-btn.placeholder {
+  width: 220px;
+  opacity: 0.2;
+}
+.steps {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.step-link {
+  height: 100%;
+  display: flex;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+.step-link:hover {
+  border-color: var(--ink);
+}
+.step.now .step-link {
+  border: 2px solid var(--focus);
+  padding: 17px;
+}
+.step-no {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--line);
+  color: var(--muted);
+  font-weight: 700;
+}
+.step.now .step-no {
+  border-color: var(--focus);
+  background: var(--focus);
+  color: #fff;
+}
+.step.done .step-no {
+  border-color: #1f9d5a;
+  background: #1f9d5a;
+  color: #fff;
+}
+.step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.step-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.step-tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.step-desc {
+  font-size: 14px;
+  color: var(--muted);
+}
+.step-state {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  min-height: 1.4em;
+}
+.step.done .step-state {
+  color: #1f9d5a;
+}
+.step.now .step-state {
+  color: var(--focus);
+}
+@media (max-width: 860px) {
+  .steps {
+    grid-template-columns: 1fr;
+  }
+  .quick-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

@@ -436,3 +436,82 @@
 .power-note {
   margin-top: 8px;
 }
+
+
+/* ---------- 기본 모드 / 자세한 설정 ---------- */
+.input-status a {
+  white-space: nowrap;
+}
+.adv-bar {
+  margin: 6px 0 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.adv-toggle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.adv-toggle small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.adv-toggle[aria-expanded="true"] {
+  border-color: var(--ink);
+}
+.adv-active {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 700;
+}
+.adv-panel {
+  margin: -4px 0 16px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.adv-panel > .min-skill + .hint {
+  margin-top: 6px;
+}
+.adv-panel .pickups,
+.adv-panel .team,
+.adv-panel .fixed-cards {
+  background: var(--paper);
+}
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+details.assume summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--ink);
+}
+details.assume[open] summary {
+  margin-bottom: 6px;
+}
+@media (max-width: 640px) {
+  .adv-toggle small {
+    display: none;
+  }
+}
