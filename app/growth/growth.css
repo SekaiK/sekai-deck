@@ -165,3 +165,114 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- 대충 채우기 ---------- */
+.rough {
+  margin-top: 24px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.rough h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.rough > .hint {
+  margin: 6px 0 0;
+  max-width: 70ch;
+}
+.rough-mark {
+  margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 14px;
+}
+.rough-mark button,
+.rough-row > button:not(.rough-apply) {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.rough-levels {
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.rough-levels legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.rough-levels button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.rough-levels button strong {
+  font-size: 15px;
+}
+.rough-levels button small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.rough-levels button[aria-pressed="true"] {
+  border: 2px solid var(--focus);
+  padding: 11px 13px;
+}
+.rough-row {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+}
+.rough-preview {
+  margin: 0 0 10px;
+}
+.rough-msg {
+  margin: 10px 0 0;
+  font-weight: 700;
+  color: var(--ink);
+}
+@media (max-width: 640px) {
+  .rough-levels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.rough-apply {
+  height: 42px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+  cursor: pointer;
+}
+.rough-apply:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

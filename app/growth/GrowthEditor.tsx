@@ -6,6 +6,7 @@ import type { AreaItemInfo, GrowthMaster, HonorInfo } from "@/lib/growth";
 import { emptyGrowth, type Growth } from "@/lib/presets";
 import { usePresets } from "../usePresets";
 import AreaItemShotImport from "./AreaItemShotImport";
+import RoughFill from "./RoughFill";
 
 const ATTRS: { attr: Attr; label: string }[] = [
   { attr: "cute", label: "큐트" },
@@ -98,6 +99,8 @@ export default function GrowthEditor({
         ...Object.fromEntries(master.honors.map((h) => [h.id, h.levels[h.levels.length - 1].level])),
         ...Object.fromEntries(master.eventHonors.map((h) => [h.honorId, 1])),
       },
+      // 모두 최대로 정확히 채웠으니 "대충 입력" 표시는 지움
+      rough: undefined,
     }));
   };
 
@@ -138,6 +141,25 @@ export default function GrowthEditor({
           최대로 채워요.
         </p>
       </section>
+
+      <RoughFill
+        master={master}
+        characters={characters}
+        units={units}
+        ranks={ranks}
+        growth={growth}
+        onApply={(r, level, unit) => {
+          for (const [id, rank] of Object.entries(r.ranks)) setCharacterRank(Number(id), rank);
+          updateGrowth((g) => ({
+            ...g,
+            areaItems: { ...r.areaItems, ...g.areaItems },
+            gates: { ...r.gates, ...g.gates },
+            honors: { ...r.honors, ...g.honors },
+            rough: { level, unit, at: Date.now() },
+          }));
+        }}
+        onClearMark={() => updateGrowth((g) => ({ ...g, rough: undefined }))}
+      />
 
       <Section
         title="캐릭터 랭크"

@@ -25,6 +25,8 @@ export interface Growth {
   fixtures: Record<number, number>;
   /** 칭호 ID → 보유 레벨 (보너스가 붙는 칭호만) */
   honors: Record<number, number>;
+  /** "대충 채우기"로 채운 값이 있으면 그때 고른 단계 (화면 표시용) */
+  rough?: { level: "new" | "some" | "long" | "max"; unit?: string | null; at: number };
 }
 
 export function emptyGrowth(): Growth {
@@ -233,6 +235,14 @@ function readGrowth(v: unknown): Growth {
   for (const [id, rate] of Object.entries(src.fixtures ?? {})) {
     const n = Number(rate);
     if (Number(id) >= 1 && Number(id) <= 26 && Number.isFinite(n) && n > 0) g.fixtures[Number(id)] = n;
+  }
+  const rough = (v as { rough?: { level?: unknown; unit?: unknown; at?: unknown } }).rough;
+  if (rough && ["new", "some", "long", "max"].includes(String(rough.level))) {
+    g.rough = {
+      level: String(rough.level) as "new" | "some" | "long" | "max",
+      unit: typeof rough.unit === "string" ? rough.unit : null,
+      at: Number(rough.at) || Date.now(),
+    };
   }
   return g;
 }

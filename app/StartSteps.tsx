@@ -11,7 +11,7 @@ export const deckFoundKey = (region: Region) => `sekai-deck-kr:deck-found:${regi
 /** 덱을 짜는 데 필요한 최소 카드 수 */
 const MIN_CARDS = 5;
 
-type Progress = { cards: number; growth: number; deckFound: boolean };
+type Progress = { cards: number; growth: number; rough: boolean; deckFound: boolean };
 
 export default function StartSteps({
   region,
@@ -40,9 +40,9 @@ export default function StartSteps({
       } catch {
         // 저장소를 못 쓰면 모르는 것으로
       }
-      setP({ cards: Object.keys(active?.cards ?? {}).length, growth, deckFound });
+      setP({ cards: Object.keys(active?.cards ?? {}).length, growth, rough: Boolean(g?.rough), deckFound });
     } catch {
-      setP({ cards: 0, growth: 0, deckFound: false });
+      setP({ cards: 0, growth: 0, rough: false, deckFound: false });
     }
   }, [region]);
 
@@ -104,7 +104,13 @@ export default function StartSteps({
                 내실 넣기 <span className="step-tag">건너뛰어도 돼요</span>
               </span>
               <span className="step-desc">캐릭터 랭크·에어리어 아이템 등. 넣으면 포인트 숫자가 실제와 더 가까워져요.</span>
-              <span className="step-state">{p === null ? " " : growthDone ? "입력했어요" : "안 넣어도 덱은 찾을 수 있어요"}</span>
+              <span className="step-state">{p === null
+                  ? " "
+                  : growthDone
+                    ? p.rough
+                      ? "대충 입력했어요"
+                      : "입력했어요"
+                    : "모르겠으면 '대충 채우기'로 금방 넣을 수 있어요"}</span>
             </span>
           </Link>
         </li>

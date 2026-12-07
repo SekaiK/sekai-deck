@@ -673,7 +673,11 @@ export default function DeckHelper({
                 {assumedCount > 0 && ` + 출시 전 카드 ${assumedCount}장`}
                 {" · "}
                 <Term k="growth" />{" "}
-                {rankCount + growthItems + growthGates + growthHonors > 0 ? "입력함" : "입력 안 함"}
+                {rankCount + growthItems + growthGates + growthHonors === 0
+                  ? "입력 안 함"
+                  : active?.growth?.rough
+                    ? "대충 입력함"
+                    : "입력함"}
                 {skillUnset > 0 && ` · 스킬 레벨 없는 카드 ${skillUnset}장은 1로 계산`}
                 {" · "}
                 <Link href={href("/cards")}>카드 수정</Link>
