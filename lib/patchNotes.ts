@@ -8,6 +8,15 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.6",
+    title: "최적 덱 찾기 개선",
+    items: [
+      "5장을 모두 같은 속성(또는 같은 유닛)으로 맞췄을 때 커지는 에어리어 아이템 보너스를 노린 덱을 놓치던 문제를 고쳤어요. 이런 덱이 더 좋을 때는 이제 그 덱을 찾아 줘요.",
+      "카드 두 장을 함께 바꿔야 더 좋아지는 덱(예: 리더가 바뀌는 조합)도 찾도록 했어요.",
+      "계산 시간이 조금 늘 수 있어요.",
+    ],
+  },
+  {
     version: "3.5",
     title: "각성 전 스킬 표시",
     items: [

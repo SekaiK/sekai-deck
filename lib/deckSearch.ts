@@ -36,6 +36,9 @@ export interface SearchContext {
 
 export class DeckSearchError extends Error {}
 
+/** 두 장 함께 바꾸기에서 자리마다 짝지어 볼 후보 수 */
+const PAIR_CANDIDATES = 6;
+
 /** 같은 캐릭터 카드 중 모든 면(종합력·스킬·이벤트 보너스)에서 다른 카드보다 약한 카드는 뺌 (같은 카드는 하나만 남김) */
 function dropDominated(cards: CardDetail[]): CardDetail[] {
   const byChar = new Map<number, CardDetail[]>();
@@ -191,18 +194,21 @@ export function searchDecks(ctx: SearchContext, spec: SearchSpec, limit = 3): Sc
     return entry.obj;
   };
 
-  const climb = (start: CardDetail[]) => {
+  /** 한 장·두 장씩 바꿔 가며 점수가 오르는 동안 계속 바꿈. allow가 있으면 그 조건에 맞는 카드로만 바꿈. 마지막 덱을 돌려줌 */
+  const climb = (start: CardDetail[], allow?: (c: CardDetail) => boolean): CardDetail[] => {
     let deck = start;
     let best = record(deck);
-    let improved = true;
-    while (improved && Date.now() < deadline) {
-      improved = false;
+    while (Date.now() < deadline) {
+      let improved = false;
+      // 자리마다 바꿔 본 후보와 점수 (이번 바퀴에 덱이 안 바뀌었을 때 두 장 바꾸기에 씀)
+      const alts: { c: CardDetail; s: number }[][] = [];
       for (let i = nFixed; i < 5; i++) {
         const isCharSlot = i < nFixed + nChar;
         const candidates = isCharSlot ? charPool.get(charSlots[i - nFixed])! : freePool;
         const used = new Set(deck.filter((_, j) => j !== i).map((c) => c.characterId));
+        alts[i] = [];
         for (const c of candidates) {
-          if (c === deck[i] || (!isCharSlot && used.has(c.characterId))) continue;
+          if (c === deck[i] || (!isCharSlot && used.has(c.characterId)) || (allow && !allow(c))) continue;
           const next = [...deck];
           next[i] = c;
           const s = record(next);
@@ -210,10 +216,39 @@ export function searchDecks(ctx: SearchContext, spec: SearchSpec, limit = 3): Sc
             best = s;
             deck = next;
             improved = true;
+          } else if (!improved) {
+            alts[i].push({ c, s });
           }
         }
       }
+      if (improved) continue;
+
+      // 한 장씩 바꿔서는 더 오르지 않음 → 두 자리를 함께 바꿔 봄.
+      // 리더가 바뀌는 조합처럼 한 장씩은 손해지만 같이 바꾸면 이득인 경우가 있어서,
+      // 자리마다 점수가 가장 덜 떨어진 후보 몇 장끼리 짝지어 본다.
+      const tops = alts.map((list) => (list ?? []).sort((a, b) => b.s - a.s).slice(0, PAIR_CANDIDATES).map((x) => x.c));
+      pairs: for (let i = nFixed; i < 5; i++) {
+        for (let j = i + 1; j < 5; j++) {
+          for (const ci of tops[i] ?? []) {
+            for (const cj of tops[j] ?? []) {
+              if (ci.characterId === cj.characterId) continue;
+              const next = [...deck];
+              next[i] = ci;
+              next[j] = cj;
+              const s = record(next);
+              if (s > best + 1e-9) {
+                best = s;
+                deck = next;
+                improved = true;
+                break pairs;
+              }
+            }
+          }
+        }
+      }
+      if (!improved) break;
     }
+    return deck;
   };
 
   // ---- 시작 덱: 여러 기준으로 정렬해 상위 카드부터 채움 ----
@@ -243,6 +278,35 @@ export function searchDecks(ctx: SearchContext, spec: SearchSpec, limit = 3): Sc
     }
   }
 
+  // ---- 같은 속성·같은 유닛으로 맞춘 시작 덱 ----
+  // 5장이 모두 같은 속성(또는 유닛)이면 에어리어 아이템 보너스가 커지는데, 한 장씩 바꿔서는 마지막 한 장을 맞출 때까지
+  // 이득이 없어서 찾기 어렵다. 그래서 속성·유닛마다 그 카드들로만 덱을 채우고 올라간 뒤, 다시 제한 없이 올라간다.
+  const groups: ((c: CardDetail) => boolean)[] = [
+    ...Array.from(new Set(freePool.map((c) => c.attr))).map((a) => (c: CardDetail) => c.attr === a),
+    ...Array.from(new Set(freePool.flatMap((c) => c.units))).map((u) => (c: CardDetail) => c.units.includes(u)),
+  ];
+  for (const inGroup of groups) {
+    for (const order of [orders[3]]) {
+      if (Date.now() >= deadline) break;
+      const deck = [
+        ...fixedCards,
+        ...charSlots.map((ch) => {
+          const list = [...charPool.get(ch)!].sort(order);
+          return list.find(inGroup) ?? list[0];
+        }),
+      ];
+      const used = new Set(deck.map((c) => c.characterId));
+      for (const c of freePool.filter(inGroup).sort(order)) {
+        if (deck.length === 5) break;
+        if (!used.has(c.characterId)) {
+          deck.push(c);
+          used.add(c.characterId);
+        }
+      }
+      if (deck.length === 5) climb(climb(deck, inGroup));
+    }
+  }
+
   const ranked = [...found.values()].filter((f) => f.ok && f.score > -Infinity).sort((a, b) => b.score - a.score);
   if (ranked.length === 0) {
     if (minEff !== null) {
@@ -255,3 +319,4 @@ export function searchDecks(ctx: SearchContext, spec: SearchSpec, limit = 3): Sc
   }
   return ranked.slice(0, limit).map(({ deck, score }) => Object.assign(evaluate(deck)!.detail, { score }));
 }
+
