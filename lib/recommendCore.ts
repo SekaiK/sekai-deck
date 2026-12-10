@@ -3,6 +3,7 @@
 import {
   AreaItemService,
   CardCalculator,
+  CardSkillCalculator,
   CardPowerCalculator,
   DeckCalculator,
   EventService,
@@ -197,6 +198,8 @@ export interface RecommendResult {
       power: number;
       /** 카드 종합력 내역 */
       powerDetail: CardPowerBreakdown;
+      /** 특훈한 블룸 페스티벌 카드를 각성 전 스킬로 계산함 (그쪽이 더 높을 때) */
+      preSkill?: boolean;
     }[];
   }[];
 }
@@ -236,7 +239,12 @@ const LIVE_TYPE: Record<LiveKind, LiveType> = {
 };
 
 /** 계산한 덱을 화면에 보낼 모양으로 정리 */
-function toResultDeck(d: ScoredDeck, liveScoreOf: (deck: DeckDetail) => number): ResultDeck {
+function toResultDeck(
+  d: ScoredDeck,
+  liveScoreOf: (deck: DeckDetail) => number,
+  /** 특훈한 블페 카드의 각성 후 스킬 값 (카드 번호 → %) */
+  awakened: Map<number, number>,
+): ResultDeck {
   return {
     eventPoint: d.score,
     liveScore: liveScoreOf(d),
@@ -265,6 +273,8 @@ function toResultDeck(d: ScoredDeck, liveScoreOf: (deck: DeckDetail) => number):
         gateBonus: c.power.gateBonus,
         total: c.power.total,
       },
+      // 각성 후 스킬보다 높은 값이면 각성 전 스킬을 쓴 것
+      ...(awakened.has(c.cardId) && c.skill.scoreUp > awakened.get(c.cardId)! + 1e-9 ? { preSkill: true } : {}),
     })),
   };
 }
@@ -506,7 +516,10 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
   return async function recommendDecks(input: RecommendInput): Promise<RecommendResult> {
     const region = input.region ?? "kr";
     const [masterCards, cardEpisodes, events] = await Promise.all([
-      getMasterFile<{ id: number; cardRarityType: string; characterId: number; releaseAt: number }>("cards", region),
+      getMasterFile<{ id: number; cardRarityType: string; characterId: number; releaseAt: number; specialTrainingSkillId?: number }>(
+        "cards",
+        region,
+      ),
       getMasterFile<{ id: number; cardId: number; cardEpisodePartType: string }>("cardEpisodes", region),
       getMasterFile<{ id: number; eventType: string; aggregateAt: number }>("events", region),
     ]);
@@ -702,6 +715,27 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
       evaluateList,
     );
 
+    // 특훈한 블룸 페스티벌 카드: 각성 후 스킬 값 (결과에서 각성 전 스킬을 썼는지 표시하는 데 씀)
+    const awakened = new Map<number, number>();
+    const stCards = masterCards.filter((c) => c.specialTrainingSkillId !== undefined);
+    if (stCards.length > 0) {
+      const skills = await getMasterFile<{ id: number }>("skills", region);
+      const ranks = userData.userCharacters as { characterId: number; characterRank: number }[];
+      for (const uc of userCards) {
+        const card = stCards.find((c) => c.id === uc.cardId);
+        const skill = card && skills.find((sk) => sk.id === card.specialTrainingSkillId);
+        if (!card || !skill || uc.specialTrainingStatus !== "done") continue;
+        const rank = ranks.find((r) => r.characterId === card.characterId)?.characterRank ?? 1;
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const sd = (CardSkillCalculator as any).getSkillDetail(uc, skill, rank);
+          awakened.set(card.id, sd.scoreUpBasic + sd.scoreUpCharacterRank);
+        } catch {
+          // 스킬 데이터가 맞지 않으면 표시하지 않음
+        }
+      }
+    }
+
     return {
       eventId: input.eventId,
       liveType: liveType === LiveType.CHEERFUL ? "cheerful" : input.liveType,
@@ -715,8 +749,8 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
       minEffectiveSkill,
       musicId: metaSource === "average" ? RANDOM_MUSIC_ID : musicMeta.music_id,
       difficulty: musicMeta.difficulty,
-      evaluations: evaluations?.map((e) => (e.ok ? { ok: true, deck: toResultDeck(e.deck, liveScoreOf) } : e)),
-      decks: decks.map((d) => toResultDeck(d, liveScoreOf)),
+      evaluations: evaluations?.map((e) => (e.ok ? { ok: true, deck: toResultDeck(e.deck, liveScoreOf, awakened) } : e)),
+      decks: decks.map((d) => toResultDeck(d, liveScoreOf, awakened)),
     };
   };
 }

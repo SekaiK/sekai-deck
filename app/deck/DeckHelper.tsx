@@ -1183,6 +1183,12 @@ function Results({
         {excluded > 0 && (
           <p className="hint">이 이벤트 뒤에 나온 카드 {excluded}장은 뺐어요.</p>
         )}
+        {result.decks.some((d) => d.cards.some((c) => c.preSkill)) && (
+          <p className="hint">
+            <span className="pre-skill inline">각전</span> 표시 카드는 각성 전 스킬이 더 높아서 그 스킬로 계산했어요. 게임에서도
+            그 카드의 스킬을 각성 전으로 맞춰 주세요.
+          </p>
+        )}
         {result.minEffectiveSkill !== undefined && (
           <p className="hint">실효 스킬 {fmtSkill(result.minEffectiveSkill)}% 이상인 덱만 골랐어요.</p>
         )}
@@ -1243,6 +1249,11 @@ function Results({
           return (
             <li key={dc.cardId} className={`deck-card attr-border-${c?.attr ?? "cute"}`}>
               {i === 0 && <span className="leader">리더</span>}
+              {dc.preSkill && (
+                <span className={`pre-skill${i === 0 ? " below-leader" : ""}`} title="각성 전 스킬로 계산했어요">
+                  각전
+                </span>
+              )}
               {(saved.fixed.includes(dc.cardId) || (c !== undefined && saved.chars.includes(c.characterId))) && (
                 <span className="pin" aria-label="고정한 카드">
                   📌
@@ -1259,7 +1270,7 @@ function Results({
                 {assumed.includes(dc.cardId) && " · 출시 전"}
               </span>
               <span className="deck-card-meta">
-                보너스 +{dc.eventBonus}% 스킬 {dc.skillScoreUp}%
+                보너스 +{dc.eventBonus}% 스킬 {fmtSkill(dc.skillScoreUp)}%{dc.preSkill && " (각전)"}
               </span>
               <button
                 type="button"
@@ -1304,6 +1315,11 @@ function Results({
                         title={`${name} ${c?.title ?? ""}`}
                       >
                         {j === 0 && <span className="leader">리더</span>}
+                        {dc.preSkill && (
+                          <span className={`pre-skill${j === 0 ? " below-leader" : ""}`} title="각성 전 스킬로 계산했어요">
+                            각전
+                          </span>
+                        )}
                         {c && (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={c.thumbTrained ?? c.thumbNormal} alt="" width={80} height={80} loading="lazy" />

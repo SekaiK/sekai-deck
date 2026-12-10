@@ -8,6 +8,13 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.5",
+    title: "각성 전 스킬 표시",
+    items: [
+      "특훈한 블룸 페스티벌 카드가 각성 전 스킬로 계산됐을 때(그쪽이 더 높을 때) 덱 결과의 카드에 '각전' 표시가 붙어요. 게임에서도 그 카드의 스킬을 각성 전으로 맞춰 주세요.",
+    ],
+  },
+  {
     version: "3.4",
     title: "블룸 페스티벌 카드 스킬 계산 수정",
     items: [

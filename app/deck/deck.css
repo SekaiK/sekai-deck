@@ -515,3 +515,34 @@ details.assume[open] summary {
     display: none;
   }
 }
+
+/* 특훈한 블룸 페스티벌 카드를 각성 전 스킬로 계산했을 때 */
+.pre-skill {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #e0457b;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.pre-skill.below-leader {
+  top: 30px;
+}
+.alt-card .pre-skill {
+  top: 4px;
+  left: 4px;
+  font-size: 11px;
+  padding: 0 5px;
+}
+.alt-card .pre-skill.below-leader {
+  top: 24px;
+}
+.pre-skill.inline {
+  position: static;
+  display: inline-block;
+  vertical-align: 1px;
+}
