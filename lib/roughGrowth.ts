@@ -15,7 +15,11 @@ export const ROUGH_LEVELS: { id: RoughLevel; label: string; desc: string }[] = [
 ];
 
 interface Tier {
-  /** 캐릭터 랭크: 최대 랭크 대비 비율 */
+  /**
+   * 캐릭터 랭크: 보너스가 더 오르지 않는 랭크(한섭 기준 50, +5%) 대비 비율.
+   * 그 위로는 랭크가 올라도 종합력이 같아서, 최대 랭크(175) 기준으로 잡으면 거의 모두 보너스 최대가 돼 버림.
+   * 1(=100%)이면 그 서버 최대 랭크로 채움
+   */
   rank: number;
   /** 에어리어 아이템: 최대 레벨 대비 비율 */
   area: number;
@@ -26,9 +30,9 @@ interface Tier {
 }
 
 const TIERS: Record<RoughLevel, Tier> = {
-  new: { rank: 0.2, area: 0.2, gate: 0.05, honor: 0 },
-  some: { rank: 0.45, area: 0.5, gate: 0.3, honor: 0.4 },
-  long: { rank: 0.7, area: 0.8, gate: 0.6, honor: 0.7 },
+  new: { rank: 0.3, area: 0.2, gate: 0.05, honor: 0 },
+  some: { rank: 0.6, area: 0.5, gate: 0.3, honor: 0.4 },
+  long: { rank: 0.9, area: 0.8, gate: 0.6, honor: 0.7 },
   max: { rank: 1, area: 1, gate: 1, honor: 1 },
 };
 const ORDER: RoughLevel[] = ["new", "some", "long", "max"];
@@ -65,9 +69,14 @@ export function roughFill(
   const unitOfChar = new Map(characters.map((c) => [c.id, c.unit]));
   const out: RoughResult = { ranks: {}, areaItems: {}, gates: {}, honors: {} };
 
+  // 캐릭터 랭크 보너스가 최대가 되는 첫 랭크 (그 위로는 보너스가 같음)
+  const rates = master.characterRankRates;
+  const maxRate = Math.max(0, ...rates.filter((v) => v !== undefined));
+  const rankCap = Math.max(1, rates.findIndex((v) => v === maxRate));
   for (const c of characters) {
     if (current.ranks[c.id] !== undefined) continue;
-    out.ranks[c.id] = levelOf(master.maxCharacterRank, tierFor(c.unit).rank);
+    const ratio = tierFor(c.unit).rank;
+    out.ranks[c.id] = ratio >= 1 ? master.maxCharacterRank : levelOf(rankCap, ratio);
   }
 
   for (const it of master.areaItems) {

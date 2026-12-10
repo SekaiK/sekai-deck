@@ -16,6 +16,8 @@ import { DeckSearchError, evaluateDeck, searchDecks, type ScoredDeck, type Searc
 import { clampCharacterRank, clampSkill, emptyGrowth, type Growth, type OwnedCard } from "./presets";
 import type { Region } from "./region";
 import { makeScorer, type Teammate } from "./teamScore";
+// 블룸 페스티벌 카드 스킬 계산 보정 (불러오기만 하면 적용됨)
+import "./skillPatch";
 
 // ---------- 종합력 계산 보정 ----------
 // 라이브러리는 에어리어 아이템·캐릭터 랭크 보너스를 카드의 세 가지 파워 수치마다 따로 내림해서 더하는데,
@@ -718,3 +720,4 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
     };
   };
 }
+
