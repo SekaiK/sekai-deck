@@ -1,0 +1,640 @@
+/* ---------- 시프트 짜기 ---------- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.shift .link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.shift-box {
+  margin-top: 20px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.shift-box h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+.sh-no {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+}
+.shift-box > .hint {
+  margin: 8px 0 0;
+}
+.sh-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 14px;
+}
+.shift input[type="datetime-local"],
+.sh-input,
+.sh-name,
+.sh-skill {
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  min-width: 0;
+}
+.sh-input {
+  width: 150px;
+}
+.sh-input.short {
+  width: 100px;
+}
+.sh-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sh-run {
+  height: 42px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 팀원 표 */
+.sh-table-wrap {
+  margin-top: 12px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.sh-people {
+  border-collapse: collapse;
+  min-width: 100%;
+}
+.sh-people th {
+  padding: 6px 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: left;
+  white-space: nowrap;
+}
+.sh-people td {
+  padding: 5px 8px;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+}
+.sh-people tbody.open > tr:first-child td {
+  background: var(--paper);
+}
+.sh-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sh-name {
+  width: 140px;
+}
+.sh-skill {
+  width: 80px;
+}
+.sh-center {
+  text-align: center;
+}
+.sh-center input {
+  width: 18px;
+  height: 18px;
+}
+.sh-dot {
+  flex: none;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.sh-name-cell .sh-dot {
+  margin-right: 0;
+}
+.sh-avail-btn,
+.sh-del,
+.sh-add,
+.avail-head button,
+.sh-result-head button {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.sh-avail-btn[aria-expanded="true"] {
+  border-color: var(--ink);
+}
+.sh-del {
+  color: #d23b55;
+}
+.sh-add {
+  margin-top: 10px;
+  height: 38px;
+  padding: 0 14px;
+}
+.sh-avail-row td {
+  background: var(--paper);
+  white-space: normal;
+}
+
+/* 가능 시간 칠하기 */
+.avail > .hint {
+  margin: 4px 0 8px;
+}
+.avail-days {
+  display: grid;
+  gap: 10px;
+}
+.avail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 4px;
+}
+.avail-head button {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.avail-count {
+  font-size: 12px;
+  color: var(--muted);
+  margin-right: 4px;
+}
+.avail-cells {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.avail-cell {
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.avail-cell.on {
+  background: var(--focus);
+  border-color: var(--focus);
+  color: #fff;
+  font-weight: 700;
+}
+.avail-cell.run:not(.on) {
+  border: 2px solid var(--ink);
+}
+.avail-cell:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.sh-runner-avail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 14px 0 10px;
+}
+.sh-runner-avail .hint {
+  margin: 0;
+}
+.sh-encore {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sh-encore input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+.sh-runner {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+/* 결과 */
+.sh-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sh-result-head h2 {
+  margin: 0;
+}
+.sh-stale {
+  color: #d23b55;
+}
+.sh-notes {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 14px;
+  color: #d23b55;
+}
+.sh-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+.sh-days button {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.sh-days button[aria-selected="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+}
+.sh-plan,
+.sh-sum {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-size: 14px;
+}
+.sh-plan th,
+.sh-plan td,
+.sh-sum th,
+.sh-sum td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.sh-plan thead th,
+.sh-sum thead th {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.sh-plan tbody th {
+  font-weight: 500;
+  color: var(--muted);
+}
+.sh-cell {
+  border-left: 4px solid var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+  font-weight: 700;
+}
+.sh-plan td.sh-cell.cont {
+  border-top-color: transparent;
+}
+.sh-cell.cont {
+  color: var(--muted);
+  font-weight: 500;
+}
+.sh-cell.empty {
+  border-left: 4px solid transparent;
+  background: none;
+  color: #d23b55;
+  font-weight: 500;
+}
+.shift-box h3 {
+  margin: 20px 0 0;
+  font-size: 15px;
+}
+.sh-short {
+  color: #d23b55;
+  font-weight: 700;
+}
+.sh-text {
+  margin-top: 16px;
+}
+.sh-text summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+.sh-text textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+@media (max-width: 720px) {
+  .shift-box {
+    padding: 14px;
+  }
+  /* 휴대폰: 팀원 표를 사람마다 카드로 */
+  .sh-people,
+  .sh-people tbody,
+  .sh-people tr,
+  .sh-people td {
+    display: block;
+  }
+  .sh-people {
+    min-width: 0;
+  }
+  .sh-people thead {
+    display: none;
+  }
+  .sh-people tbody {
+    margin-bottom: 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--paper);
+    overflow: hidden;
+  }
+  .sh-people tr.sh-person {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 10px;
+    padding: 10px;
+  }
+  .sh-people td {
+    padding: 0;
+    border: 0;
+  }
+  .sh-people tbody.open > tr:first-child td {
+    background: none;
+  }
+  .sh-people .sh-name-cell {
+    grid-column: 1 / -1;
+  }
+  .sh-people .sh-name {
+    flex: 1 1 auto;
+    width: auto;
+  }
+  .sh-people td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .sh-people td[data-label] select,
+  .sh-people .sh-skill,
+  .sh-people .sh-avail-btn {
+    width: 100%;
+    height: 38px;
+  }
+  .sh-people .sh-encore {
+    width: 100%;
+  }
+  .sh-people .sh-encore .sh-skill {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+  }
+  .sh-people .sh-always {
+    flex: none;
+  }
+  .sh-people tr.sh-person {
+    position: relative;
+  }
+  .sh-people .sh-name-cell {
+    padding-right: 46px;
+  }
+  .sh-people .sh-del-cell {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+  }
+  .sh-people .sh-del {
+    height: 38px;
+  }
+  .sh-avail-row td {
+    padding: 0 10px 12px;
+  }
+  .sh-table-wrap:has(.sh-people) {
+    overflow: visible;
+  }
+  /* 휴대폰: 하루를 12칸씩 두 줄로 */
+  .avail-cells {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .avail-cell {
+    height: 34px;
+  }
+  .sh-run {
+    width: 100%;
+  }
+}
+
+/* ---------- 시프트 고치기 ---------- */
+.sh-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sh-result-actions button[aria-pressed="true"],
+.sh-result-actions button[aria-expanded="true"] {
+  border-color: var(--ink);
+  font-weight: 700;
+}
+.sh-panel {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.sh-panel .hint {
+  margin: 0 0 8px;
+}
+.sh-panel .sh-row + .hint {
+  margin: 8px 0 0;
+}
+.sh-small-run {
+  height: 38px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+  cursor: pointer;
+}
+.sh-small-run:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.sh-decide {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 2px solid var(--focus);
+  border-radius: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sh-decide p {
+  margin: 0;
+  font-size: 14px;
+}
+.sh-decide-btns {
+  display: flex;
+  gap: 8px;
+}
+.sh-decide-btns button:not(.sh-small-run) {
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.sh-plan tr.locked th[scope="row"] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.sh-lock {
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 14px;
+  cursor: pointer;
+  opacity: 0.45;
+}
+.sh-lock[aria-pressed="true"] {
+  opacity: 1;
+  border-color: var(--ink);
+}
+.sh-sub {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #e0457b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.sh-noenc {
+  color: var(--muted);
+}
+.sh-cell.edit {
+  padding: 3px 6px;
+  font-weight: 500;
+}
+.sh-cell.edit select {
+  height: 32px;
+  min-width: 96px;
+  background: var(--paper);
+}
+
+/* ---------- 시프트 프리셋 ---------- */
+.sh-presets {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+}
+.sh-presets > .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+.sh-presets .field.grow {
+  flex: 1 1 220px;
+  max-width: 360px;
+}
+.sh-preset-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sh-preset-btns button,
+.sh-rename button {
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.sh-preset-btns .danger {
+  color: #d23b55;
+}
+.sh-rename {
+  display: flex;
+  gap: 6px;
+}
+.sh-rename .sh-input {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+/* 헬퍼별 배치: 앵콜 시간 */
+.sh-enc-count {
+  color: #b5367d;
+  font-weight: 700;
+}
+.sh-enc-day {
+  margin-left: 2px;
+  font-size: 11px;
+  color: #b5367d;
+}
+
+/* 앵콜 가능 · 모든 시간 */
+.sh-always {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.sh-enc-hint span {
+  display: block;
+  font-size: 13px;
+}

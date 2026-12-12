@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/cards", label: "보유 카드 체크" },
   { href: "/deck", label: "덱 편성 도우미" },
   { href: "/growth", label: "내실" },
+  { href: "/shift", label: "시프트 짜기" },
 ];
 
 export default function SiteNav() {

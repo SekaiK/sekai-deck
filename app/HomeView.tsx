@@ -26,7 +26,7 @@ export default async function HomeView({ region }: { region: Region }) {
       <header className="home-head">
         <h1>세카이 덱 메이커</h1>
         <p className="sub">
-          프로젝트 세카이 {REGIONS[region].label} 내 카드로 이벤트 포인트가 가장 높은 덱을 찾아 줘요. 아래 순서대로 하면 돼요.
+          프로젝트 세카이 {REGIONS[region].label} 내 카드로 이벤트 포인트가 가장 높은 덱을 찾아 주고, 시프트도 짜 줘요.
         </p>
         <TutorialStartButton />
       </header>
