@@ -66,6 +66,9 @@ function readProgress() {
   }
 }
 
+/** 튜토리얼이 보이는 화면: 덱 편성 (보유 카드 체크 · 내실 · 덱 편성 도우미) */
+const DECK_PAGES = new Set(["/cards", "/growth", "/deck"]);
+
 // ---------- 단계 ----------
 const all = (sel: string) => () => Array.from(document.querySelectorAll(sel));
 /** 지금 서버(한섭·일섭)에 맞는 메뉴 링크 (GitHub Pages에서는 링크 주소 앞에 하위 주소가 붙음) */
@@ -90,8 +93,8 @@ interface Step {
 
 const STEPS: Step[] = [
   {
-    page: "/",
-    pageName: "첫 화면",
+    page: "/deck",
+    pageName: "덱 편성 도우미",
     anyPage: true,
     title: "보유 카드 체크하기를 눌러 보세요",
     body: "먼저 내가 가진 카드를 알려 줘야 덱을 짤 수 있어요. 빛나는 메뉴를 눌러 주세요.",
@@ -166,6 +169,7 @@ export default function Tutorial() {
   const [rings, setRings] = useState<Ring[]>([]);
   const [progress, setProgress] = useState({ cards: 0, growth: 0 });
   const scrolledFor = useRef<number>(-1);
+  const inDeck = DECK_PAGES.has(pathname);
 
   const update = useCallback((s: Saved) => {
     save(s);
@@ -189,7 +193,7 @@ export default function Tutorial() {
 
   // 진행 상황 확인 + 강조 위치 갱신 (화면이 바뀌거나 요소가 늦게 나타나도 따라가게 주기적으로)
   useEffect(() => {
-    if (!step) {
+    if (!step || !inDeck) {
       setRings([]);
       return;
     }
@@ -228,12 +232,13 @@ export default function Tutorial() {
       window.removeEventListener("scroll", tick);
       window.removeEventListener("resize", tick);
     };
-  }, [step, stepIndex, pathname, update]);
+  }, [step, stepIndex, pathname, inDeck, update]);
 
-  if (!saved) return null;
+  // 덱 편성 화면(보유 카드 체크 · 내실 · 덱 편성 도우미)에서만 보임
+  if (!saved || !inDeck) return null;
 
-  // 처음 온 사람에게 첫 화면에서 한 번 물어봄
-  if (saved.status === "unseen" && pathname === "/") {
+  // 처음 온 사람에게 덱 편성 화면에서 한 번 물어봄
+  if (saved.status === "unseen") {
     return (
       <aside className="tour-card" role="dialog" aria-label="사용법 안내">
         <p className="tour-step">처음 오셨나요?</p>
@@ -259,8 +264,8 @@ export default function Tutorial() {
         <p className="tour-step">완료</p>
         <h2 className="tour-title">튜토리얼을 마쳤어요</h2>
         <p className="tour-body">
-          이벤트가 바뀌면 덱 편성 도우미에서 다시 계산하고, 새 카드를 뽑으면 보유 카드 체크에서 추가해 주세요. 첫 화면의
-          &quot;사용법 따라하기&quot;로 언제든 다시 볼 수 있어요.
+          이벤트가 바뀌면 덱 편성 도우미에서 다시 계산하고, 새 카드를 뽑으면 보유 카드 체크에서 추가해 주세요. 첫 화면 덱 편성
+          칸의 &quot;사용법 따라하기&quot;로 언제든 다시 볼 수 있어요.
         </p>
         <div className="tour-actions">
           <button type="button" className="tour-next" onClick={() => update({ status: "done", step: 0 })}>
@@ -341,16 +346,21 @@ export default function Tutorial() {
   );
 }
 
-/** 메인 화면에 두는 "사용법 따라하기" 버튼 */
-export function TutorialStartButton() {
+/** 메인 화면 덱 편성 칸의 "사용법 따라하기" 버튼: 튜토리얼을 시작하고 보유 카드 체크 화면으로 이동 */
+export function TutorialStartButton({ className }: { className?: string }) {
+  const region = regionOfPath(usePathname() ?? "/");
   return (
-    <button
-      type="button"
-      className="tour-start"
-      onClick={() => window.dispatchEvent(new Event(TUTORIAL_START_EVENT))}
+    <Link
+      href={regionHref(region, "/cards")}
+      className={className ?? "tour-start"}
+      onClick={() => {
+        // 화면을 옮기기 전에 시작 상태로 저장
+        save({ status: "active", step: 0 });
+        window.dispatchEvent(new Event(TUTORIAL_START_EVENT));
+      }}
     >
       사용법 따라하기
-    </button>
+    </Link>
   );
 }
 
