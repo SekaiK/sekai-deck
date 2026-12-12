@@ -8,6 +8,14 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "3.9",
+    title: "시프트 수동 수정 개선 · 새 버전 알림",
+    items: [
+      "수동으로 수정할 때는 '헬퍼 한 사람 하루 최대'를 넘어도 배치할 수 있어요. 직접 고쳐서 고정한 시간은 하루 최대에 세지 않아서, 나머지를 다시 짜도 그 사람의 다른 시간이 빠지지 않아요.",
+      "사이트를 열어 둔 사이에 새 버전이 올라오면 화면 위에 새로고침 알림이 떠요.",
+    ],
+  },
+  {
     version: "3.8",
     title: "메인 화면 개편",
     items: [

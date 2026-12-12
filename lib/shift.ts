@@ -153,6 +153,10 @@ export function planShift(input: ShiftInput): ShiftResult {
   const members: number[][] = slots.map(() => []);
   const total = new Array(P).fill(0);
   const byDay: number[][] = people.map(() => new Array(D).fill(0));
+  /** 고정한(직접 고친) 시간 수: 하루 최대는 자동 배치에만 적용하므로 따로 셈 */
+  const lockedDay: number[][] = people.map(() => new Array(D).fill(0));
+  /** 하루 최대와 비교하는 시간 수 (고정한 시간은 빼고) */
+  const autoDay = (p: number, d: number) => byDay[p][d] - lockedDay[p][d];
   const target = people.map((p) => (p.target === null || !(p.target >= 0) ? null : Math.round(p.target)));
 
   const put = (p: number, h: number) => {
@@ -168,7 +172,7 @@ export function planShift(input: ShiftInput): ShiftResult {
     byDay[p][slotDay[h]]--;
   };
   const canPut = (p: number, h: number) =>
-    availSet[p][h] === 1 && inSlot[p][h] === 0 && members[h].length < TEAM_SIZE && byDay[p][slotDay[h]] < maxDay;
+    availSet[p][h] === 1 && inSlot[p][h] === 0 && members[h].length < TEAM_SIZE && autoDay(p, slotDay[h]) < maxDay;
 
   // 앞으로(h부터) 더 들어갈 수 있는 시간 (하루 최대 고려, 대략)
   const capacityFrom = (p: number, h: number) => {
@@ -177,14 +181,14 @@ export function planShift(input: ShiftInput): ShiftResult {
     for (let k = h; k < H; k++) {
       if (!availSet[p][k] || inSlot[p][k]) continue;
       const d = slotDay[k];
-      if (byDay[p][d] + perDay[d] >= maxDay) continue;
+      if (autoDay(p, d) + perDay[d] >= maxDay) continue;
       perDay[d]++;
       cap++;
     }
     return cap;
   };
 
-  // ---- 고정한 시간 ----
+  // ---- 고정한 시간 (직접 고친 배치는 하루 최대를 넘어도 그대로 둠) ----
   const locked = new Uint8Array(H);
   const lockedSeats = new Map<number, (number | null)[]>();
   const indexOfId = new Map(people.map((p, i) => [p.id, i]));
@@ -196,7 +200,11 @@ export function planShift(input: ShiftInput): ShiftResult {
     const row = f.seats.slice(0, TEAM_SIZE).map((id) => (id === null ? null : (indexOfId.get(id) ?? null)));
     while (row.length < TEAM_SIZE) row.push(null);
     lockedSeats.set(h, row);
-    for (const p of row) if (p !== null && !inSlot[p][h]) put(p, h);
+    for (const p of row)
+      if (p !== null && !inSlot[p][h]) {
+        put(p, h);
+        lockedDay[p][slotDay[h]]++;
+      }
   }
 
   // ---- 1) 처음 배치: 시간 순서대로, 앞 시간에 있던 사람은 이어서 ----
@@ -227,7 +235,7 @@ export function planShift(input: ShiftInput): ShiftResult {
     }
     // 목표를 못 채울 상황인 사람이 있는데 자리가 꽉 찼으면, 급하지 않은 사람과 바꿈
     for (const { p, pri } of candidates) {
-      if (inSlot[p][h] || pri < 3 || !availSet[p][h] || byDay[p][slotDay[h]] >= maxDay) continue;
+      if (inSlot[p][h] || pri < 3 || !availSet[p][h] || autoDay(p, slotDay[h]) >= maxDay) continue;
       const out = members[h]
         .filter((m) => target[m] === null || need(m) / Math.max(1, capacityFrom(m, h)) < 0.5)
         .sort((a, b) => people[a].skill - people[b].skill)[0];
@@ -279,7 +287,7 @@ export function planShift(input: ShiftInput): ShiftResult {
         if (!availSet[inn][k] || inSlot[inn][k]) return false;
         if (out < 0 && members[k].length >= TEAM_SIZE) return false;
         extraDay[slotDay[k]]++;
-        if (byDay[inn][slotDay[k]] + extraDay[slotDay[k]] > maxDay) return false;
+        if (autoDay(inn, slotDay[k]) + extraDay[slotDay[k]] > maxDay) return false;
       }
     }
     return true;

@@ -3,6 +3,7 @@ import { IBM_Plex_Sans_KR } from "next/font/google";
 import ApiBridge from "./ApiBridge";
 import SiteNav from "./SiteNav";
 import Tutorial from "./Tutorial";
+import UpdateNotice from "./UpdateNotice";
 import "./globals.css";
 
 const plex = IBM_Plex_Sans_KR({
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <SiteNav />
         {children}
         <Tutorial />
+        <UpdateNotice />
       </body>
     </html>
   );

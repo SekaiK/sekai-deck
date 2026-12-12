@@ -1,3 +1,4 @@
+import { execSync } from "child_process";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -10,8 +11,21 @@ const basePath = isStatic ? (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\
 // API 서버가 요청을 받아 줄 화면 주소 (예: https://아이디.github.io). 쉼표로 여러 개 가능
 const allowedOrigin = (process.env.ALLOWED_ORIGIN ?? "").split(",")[0].trim();
 
+// 이 빌드의 이름: 새 버전이 올라왔는지 화면에서 비교하는 데 씀 (app/version.json, app/UpdateNotice.tsx)
+// 커밋이 같으면 같은 이름이라, 같은 코드를 다시 빌드해도(예약 빌드) 새 버전 알림이 뜨지 않음
+let buildId = (process.env.BUILD_ID ?? "").trim();
+if (!buildId) {
+  try {
+    buildId = execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+  } catch {
+    buildId = "";
+  }
+}
+// 이름을 못 정하면("") 새 버전 알림은 꺼짐
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: { NEXT_PUBLIC_BUILD_ID: buildId },
   // 글자 인식 라이브러리는 내부 작업 파일 경로를 쓰므로 묶지 않고 그대로 불러옴
   // (instrumentation.ts는 Next 15부터 기본 기능이라 따로 켤 필요 없음)
   serverExternalPackages: ["tesseract.js"],
