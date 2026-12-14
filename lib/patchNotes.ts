@@ -8,6 +8,13 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "4.4",
+    title: "스크린샷 여러 장 대조 오류 수정",
+    items: [
+      "보유 카드 체크에서 스크린샷을 한 번에 여러 장 넣으면 '카드 칸을 찾지 못했습니다' 오류로 대조에 실패하던 문제를 고쳤어요. 이제 장수가 많아도 나눠서 대조해요.",
+    ],
+  },
+  {
     version: "4.3",
     title: "앵콜덱 새 카드 안내 · 접속자 수",
     items: [

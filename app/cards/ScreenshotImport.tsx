@@ -90,6 +90,9 @@ function findTiles(bmp: ImageBitmap) {
   return best as { img: RGBAImage; canvas: HTMLCanvasElement; tiles: TileBox[]; cut: number } | null;
 }
 
+/** 서버에 한 번에 보내는 카드 칸 수 (서버 한도 300) */
+const MATCH_BATCH = 120;
+
 function cropUrl(canvas: HTMLCanvasElement, t: TileBox) {
   const c = document.createElement("canvas");
   c.width = 72;
@@ -163,14 +166,24 @@ export default function ScreenshotImport({
         kind: "working",
         message: `카드 ${found.length}장을 대조하고 있어요. 처음 한 번은 카드 이미지 정보를 만드느라 1~2분 걸릴 수 있어요.`,
       });
-      const res = await fetch("/api/match-cards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tiles: found.map((f) => f.feature) }),
-      });
-      const data = await readApiJson<{ error?: string } & Record<string, unknown>>(res);
-      if (!res.ok) throw new Error(data.error ?? "카드를 대조하지 못했습니다.");
-      const matches = data.matches as Candidate[][];
+      // 서버는 한 번에 최대 300칸까지 받으므로 스크린샷을 많이 넣으면 나눠서 보냄
+      const matches: Candidate[][] = [];
+      for (let start = 0; start < found.length; start += MATCH_BATCH) {
+        if (found.length > MATCH_BATCH) {
+          setStatus({
+            kind: "working",
+            message: `카드 ${found.length}장을 대조하고 있어요. (${Math.min(start + MATCH_BATCH, found.length)}/${found.length}) 처음 한 번은 카드 이미지 정보를 만드느라 1~2분 걸릴 수 있어요.`,
+          });
+        }
+        const res = await fetch("/api/match-cards", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tiles: found.slice(start, start + MATCH_BATCH).map((f) => f.feature) }),
+        });
+        const data = await readApiJson<{ error?: string } & Record<string, unknown>>(res);
+        if (!res.ok) throw new Error(data.error ?? "카드를 대조하지 못했습니다.");
+        matches.push(...(data.matches as Candidate[][]));
+      }
       // 일러스트가 가려졌거나 카드가 아닌 칸은 비슷한 카드가 없으니 뺌
       const recognizable = found
         .map((f, i) => ({ f, cands: matches[i] ?? [] }))

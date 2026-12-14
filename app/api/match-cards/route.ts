@@ -32,8 +32,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "요청 형식이 잘못되었습니다." }, { status: 400 });
   }
   const tiles = Array.isArray(body.tiles) ? body.tiles : [];
-  if (tiles.length === 0 || tiles.length > 300) {
+  if (tiles.length === 0) {
     return NextResponse.json({ error: "카드 칸을 찾지 못했습니다." }, { status: 400 });
+  }
+  if (tiles.length > 300) {
+    return NextResponse.json({ error: "한 번에 대조할 수 있는 카드가 너무 많아요. 스크린샷을 나눠서 넣어 주세요." }, { status: 400 });
   }
   const clean = tiles.map((t) =>
     Array.isArray(t) && t.length === FEATURE_LEN ? t.map((v) => Math.max(0, Math.min(255, Number(v) || 0))) : null,
