@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Sans_KR } from "next/font/google";
 import ApiBridge from "./ApiBridge";
+import OnlineCount from "./OnlineCount";
 import SiteNav from "./SiteNav";
 import Tutorial from "./Tutorial";
 import UpdateNotice from "./UpdateNotice";
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <Tutorial />
         <UpdateNotice />
+        <OnlineCount />
       </body>
     </html>
   );

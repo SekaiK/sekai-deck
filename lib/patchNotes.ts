@@ -8,6 +8,14 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "4.3",
+    title: "앵콜덱 새 카드 안내 · 접속자 수",
+    items: [
+      "목표 덱 가이드라인의 앵콜덱 결과에 '프리셋에 없는 카드 얻기'가 생겼어요. 아직 없는 카드를 얻고 덱 카드의 스킬 레벨을 4로 올리면 종합력이나 실스업이 얼마까지 오르는지 속성마다 보여 줘요.",
+      "메인 화면 오른쪽 아래에 지금 사이트를 보고 있는 사람 수가 나와요.",
+    ],
+  },
+  {
     version: "4.2",
     title: "목표 덱 가이드라인 개선",
     items: [

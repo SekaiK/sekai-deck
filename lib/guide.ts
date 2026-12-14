@@ -27,6 +27,8 @@ export interface GuideDeck {
   power: number;
   /** 이 덱을 만들려면 스킬 레벨을 올려야 하는 카드 (앵콜 덱) */
   skillUps?: { cardId: number; from: number; to: number }[];
+  /** 덱에 들어간 프리셋에 없는 카드 (앵콜 덱) */
+  newCard?: number;
 }
 
 type SkillChange = { cardId: number; from: number; to: number };
@@ -577,6 +579,20 @@ export interface EncoreAttrResult {
   better: GuideDeck[];
   /** 스킬 레벨을 올려야 하는 덱을 추천했을 때: 지금 그대로 만들 수 있는 가장 좋은 덱 */
   current?: GuideDeck;
+  /** 프리셋에 없는 카드를 얻고 스킬 레벨을 4로 올리면 더 좋아지는 경우 (종합력 높은 순) */
+  newCards?: EncoreNewCard[];
+}
+
+/** 앵콜 덱: 새 카드를 얻었을 때 (새 카드와 덱의 다른 카드 모두 스킬 레벨 4로 계산) */
+export interface EncoreNewCard {
+  cardId: number;
+  /** 새 카드를 넣으면 종합력이 더 높아질 때: 종합력이 가장 높은 덱 */
+  power?: GuideDeck;
+  /** 새 카드를 넣으면 실스업이 더 높아질 때: 실스업이 가장 높은 덱 (종합력 덱과 같으면 없음) */
+  skill?: GuideDeck;
+  /** 비교 기준: 새 카드 없이 스킬 레벨만 4로 올렸을 때 종합력 최고 덱의 종합력과, 실스업 최고 */
+  basePower: number;
+  baseSkill: number;
 }
 
 export interface EncoreGuideResult {
@@ -626,7 +642,7 @@ export async function buildEncoreGuide(target: number | null, unit: string | nul
       if (thin.length > 0 && highest.eff - thin[thin.length - 1].eff < step) thin.pop();
       thin.push(highest);
     }
-    return { ev, top, better: spread(thin, 3) };
+    return { ev, top, highest, better: spread(thin, 3) };
   };
   /** 스킬 레벨을 올린 덱: 올려야 하는 카드 표시 */
   const withUps = (d: GuideDeck): GuideDeck => {
@@ -634,6 +650,55 @@ export async function buildEncoreGuide(target: number | null, unit: string | nul
       .filter((c) => curLevel(c.cardId) < MAX_SKILL_LEVEL)
       .map((c) => ({ cardId: c.cardId, from: curLevel(c.cardId), to: MAX_SKILL_LEVEL }));
     return ups.length > 0 ? { ...d, skillUps: ups } : d;
+  };
+
+  // 프리셋에 없는 카드 후보 (특훈·마스터 랭크 0·스킬 레벨 4로 얻었다고 침)
+  const fresh: OwnedCard = { trained: true, masterRank: 0, skillLevel: MAX_SKILL_LEVEL, canvas: false, storyFirst: false, storySecond: false };
+  const newPool = deps.newCardIds.length > 0 ? (await deps.details(deps.newCardIds.map((cardId) => ({ cardId, owned: fresh })))).filter(inUnit) : [];
+  const levelCards = maxed ?? base;
+  const levelById = new Map(levelCards.map((c) => [c.cardId, c]));
+  /** 새 카드를 얻으면 더 좋아지는 앵콜 덱 (기준 덱들의 한 자리를 새 카드로 바꿔 봄) */
+  const newCardsFor = (attr: GuideAttr, ref: { top: Entry; highest: Entry }): EncoreNewCard[] => {
+    const decks = [ref.top, ref.highest].map((e) => e.ids.map((id) => levelById.get(id)!));
+    const out: { nc: CardDetail; p: Entry; s: Entry; evx: ReturnType<typeof makeEvaluator> }[] = [];
+    for (const nc of newPool) {
+      if (nc.attr !== attr) continue;
+      const evx = makeEvaluator([...levelCards, nc], deps.honorBonus, deps.eventConfig);
+      let p: Entry | null = null;
+      let sk: Entry | null = null;
+      for (const deck of decks) {
+        const same = deck.findIndex((c) => c.characterId === nc.characterId);
+        for (const i of same >= 0 ? [same] : [0, 1, 2, 3, 4]) {
+          const next = [...deck];
+          next[i] = nc;
+          const e = evx.evaluate(next);
+          if (!p || e.power > p.power || (e.power === p.power && e.eff > p.eff)) p = e;
+          if (!sk || e.eff > sk.eff || (e.eff === sk.eff && e.power > sk.power)) sk = e;
+        }
+      }
+      if (p!.power > ref.top.power || sk!.eff > ref.highest.eff + 1e-6) out.push({ nc, p: p!, s: sk!, evx });
+    }
+    // 종합력이 오르는 카드 2장까지 먼저, 나머지는 실스업이 오르는 카드로 채움 (모두 4장까지)
+    const byPower = out.filter((x) => x.p.power > ref.top.power).sort((a, b) => b.p.power - a.p.power || b.p.eff - a.p.eff);
+    const bySkill = out.filter((x) => x.s.eff > ref.highest.eff + 1e-6).sort((a, b) => b.s.eff - a.s.eff || b.s.power - a.s.power);
+    const picked: typeof out = [];
+    for (const x of [...byPower.slice(0, 2), ...bySkill, ...byPower.slice(2)]) {
+      if (picked.length >= 4) break;
+      if (!picked.includes(x)) picked.push(x);
+    }
+    return picked.map((x) => {
+      const byIdx = new Map([...levelCards, x.nc].map((c) => [c.cardId, c]));
+      const mark = (d: GuideDeck): GuideDeck => ({ ...withUps(d), newCard: x.nc.cardId });
+      const powerUp = x.p.power > ref.top.power;
+      const skillUp = x.s.eff > ref.highest.eff + 1e-6 && !(powerUp && x.s.key === x.p.key);
+      return {
+        cardId: x.nc.cardId,
+        power: powerUp ? mark(x.evx.toDeck(x.p, byIdx)) : undefined,
+        skill: skillUp ? mark(x.evx.toDeck(x.s, byIdx)) : undefined,
+        basePower: ref.top.power,
+        baseSkill: ref.highest.eff,
+      };
+    });
   };
 
   const attrs: EncoreAttrResult[] = [];
@@ -648,8 +713,10 @@ export async function buildEncoreGuide(target: number | null, unit: string | nul
     const now = solve(base, attr, Date.now() + slice);
     const nowBest = now.ev.toDeck(now.top, byId);
     const nowBetter = now.better.map((e) => now.ev.toDeck(e, byId));
+    let ref: { top: Entry; highest: Entry } = now;
     if (maxed) {
       const up = solve(maxed, attr, Date.now() + slice);
+      ref = up;
       // 스킬 레벨을 올리면 더 좋은 앵콜 덱(종합력이 같거나 높고 실효 스킬이 더 높은 덱)이 되면 그 덱을 추천
       const upBest = withUps(up.ev.toDeck(up.top, maxById));
       if (
@@ -662,11 +729,12 @@ export async function buildEncoreGuide(target: number | null, unit: string | nul
           best: upBest,
           better: up.better.map((e) => withUps(up.ev.toDeck(e, maxById))),
           current: nowBest,
+          newCards: newCardsFor(attr, up),
         });
         return;
       }
     }
-    attrs.push({ attr, characters, best: nowBest, better: nowBetter });
+    attrs.push({ attr, characters, best: nowBest, better: nowBetter, newCards: newCardsFor(attr, ref) });
   });
   return { target, unit, attrs };
 }

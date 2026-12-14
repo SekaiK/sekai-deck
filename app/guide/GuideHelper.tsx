@@ -463,6 +463,44 @@ function EncoreView({
               </div>
             </>
           )}
+          {cur.newCards && cur.newCards.length > 0 && (
+            <>
+              <h2 className="guide-h">프리셋에 없는 카드 얻기</h2>
+              <p className="hint">
+                아직 없는 카드를 얻으면 더 좋은 앵콜 덱이 되는 경우예요. 새 카드는 특훈·마스터 랭크 0으로 얻었다고 치고, 새 카드와
+                덱의 다른 카드 스킬 레벨을 모두 4로 올렸을 때로 계산했어요.
+              </p>
+              <ul className="guide-ways">
+                {cur.newCards.map((n) => {
+                  const c = cardById.get(n.cardId);
+                  const name = c ? `${charName.get(c.characterId) ?? ""} 「${c.title}」` : `카드 ${n.cardId}`;
+                  return (
+                    <li key={n.cardId} className="guide-way">
+                      <div className="guide-way-text">
+                        <h3>{name}</h3>
+                        {n.power && (
+                          <p>
+                            얻고 스킬 레벨을 4로 올리면 종합력이 <strong>{fmtInt(n.power.power)}</strong>까지 올라요. (스킬 레벨만 올렸을 때 최고{" "}
+                            {fmtInt(n.basePower)})
+                          </p>
+                        )}
+                        {n.skill && (
+                          <p>
+                            얻고 스킬 레벨을 4로 올리면 실스업이 <strong>{fmtSkill(n.skill.effectiveSkill)}%</strong>까지 올라요. (스킬 레벨만
+                            올렸을 때 최고 {fmtSkill(n.baseSkill)}%)
+                          </p>
+                        )}
+                      </div>
+                      <div className="guide-decks">
+                        {n.power && view(`np${n.cardId}`, n.power, "종합력 최고")}
+                        {n.skill && view(`ns${n.cardId}`, n.skill, "실스업 최고")}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
         </>
       )}
       <p className="hint guide-foot">
@@ -638,6 +676,7 @@ function DeckView({
   if (deck.skillUps && Object.keys(marks).length === 0) {
     marks = Object.fromEntries(deck.skillUps.map((u) => [u.cardId, `Lv ${u.from}→${u.to}`]));
     levels = Object.fromEntries(deck.skillUps.map((u) => [u.cardId, u.to]));
+    if (deck.newCard) marks[deck.newCard] = marks[deck.newCard] ? `새 카드 · ${marks[deck.newCard]}` : "새 카드";
   }
   return (
     <article className={`guide-deck${main ? " main" : ""}`}>
