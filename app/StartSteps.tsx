@@ -92,15 +92,6 @@ export default function StartSteps({
       done: growthDone,
       now: false,
     },
-    {
-      no: 3,
-      path: "/deck",
-      title: "덱 편성 도우미",
-      desc: "가장 좋은 덱 5장 찾기",
-      state: p === null ? null : deckDone ? "찾아봤어요" : cardsDone ? "찾을 수 있어요" : "카드 먼저",
-      done: deckDone,
-      now: Boolean(p) && cardsDone && !deckDone,
-    },
   ];
 
   return (
@@ -114,7 +105,7 @@ export default function StartSteps({
             <h2 id="menu-deck" className="menu-title">
               덱 편성
             </h2>
-            <p className="menu-desc">내 카드와 내실로 이벤트 포인트가 가장 높은 덱을 찾아 줘요.</p>
+            <p className="menu-desc">내 카드와 내실로 이벤트 포인트가 가장 높은 덱이나, 목표 실스업을 채우는 헬퍼 덱을 찾아 줘요.</p>
           </div>
         </div>
 
@@ -139,6 +130,33 @@ export default function StartSteps({
               </Link>
             </li>
           ))}
+          {/* 3단계: 두 기능 중 하나를 고름 */}
+          <li className="menu-choose">
+            <div className={`menu-choose-head${p && cardsDone && !deckDone ? " now" : ""}${deckDone ? " done" : ""}`}>
+              <span className="menu-step-no" aria-hidden="true">
+                {deckDone ? "✓" : 3}
+              </span>
+              <span className="menu-step-body">
+                <span className="menu-step-title">덱 찾기</span>
+                <span className="menu-step-desc">
+                  {p !== null && !cardsDone ? "카드를 먼저 넣어 주세요 · " : ""}하고 싶은 것 하나를 골라요
+                </span>
+              </span>
+            </div>
+            <div className="menu-choices">
+              <Link href={href("/deck")} className="menu-choice">
+                <span className="menu-choice-title">덱 편성 도우미</span>
+                <span className="menu-choice-desc">이벤트 포인트가 가장 높은 덱 (러너·이벤트 달리기)</span>
+              </Link>
+              <span className="menu-or" aria-hidden="true">
+                또는
+              </span>
+              <Link href={href("/guide")} className="menu-choice">
+                <span className="menu-choice-title">목표 덱 가이드라인</span>
+                <span className="menu-choice-desc">실스업이 높은 헬퍼 덱 · 종합력이 높은 앵콜 덱</span>
+              </Link>
+            </div>
+          </li>
         </ol>
 
         <div className="menu-actions">

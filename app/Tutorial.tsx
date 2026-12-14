@@ -66,8 +66,8 @@ function readProgress() {
   }
 }
 
-/** 튜토리얼이 보이는 화면: 덱 편성 (보유 카드 체크 · 내실 · 덱 편성 도우미) */
-const DECK_PAGES = new Set(["/cards", "/growth", "/deck"]);
+/** 튜토리얼이 보이는 화면: 덱 편성 (보유 카드 체크 · 내실 · 덱 편성 도우미 · 목표 덱 가이드라인) */
+const DECK_PAGES = new Set(["/cards", "/growth", "/deck", "/guide"]);
 
 // ---------- 단계 ----------
 const all = (sel: string) => () => Array.from(document.querySelectorAll(sel));
@@ -234,7 +234,7 @@ export default function Tutorial() {
     };
   }, [step, stepIndex, pathname, inDeck, update]);
 
-  // 덱 편성 화면(보유 카드 체크 · 내실 · 덱 편성 도우미)에서만 보임
+  // 덱 편성 화면(보유 카드 체크 · 내실 · 덱 편성 도우미 · 목표 덱 가이드라인)에서만 보임
   if (!saved || !inDeck) return null;
 
   // 처음 온 사람에게 덱 편성 화면에서 한 번 물어봄

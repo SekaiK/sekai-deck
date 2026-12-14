@@ -59,6 +59,15 @@ export async function POST(req: Request) {
           .slice(0, 10)
           .map((ids) => (Array.isArray(ids) ? ids.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 5) : []))
       : undefined,
+    // 목표 덱 가이드라인: 목표 실효 스킬(없어도 됨), 앵콜 덱(속성별) 여부, 헬퍼 덱 유닛
+    guide:
+      body.guide && typeof body.guide === "object"
+        ? {
+            target: Number(body.guide.target) > 0 && Number(body.guide.target) <= 1000 ? Number(body.guide.target) : null,
+            encore: Boolean(body.guide.encore),
+            unit: typeof body.guide.unit === "string" ? body.guide.unit : null,
+          }
+        : undefined,
     region: regionOfRequest(req, body.region),
   };
   if (!Number.isFinite(input.eventId) || input.eventId <= 0) {
@@ -78,3 +87,4 @@ export async function POST(req: Request) {
     );
   }
 }
+

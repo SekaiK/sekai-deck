@@ -15,6 +15,14 @@ const memory = new Map<string, Buffer>();
 const MEMORY_LIMIT = 400;
 // 같은 이미지를 동시에 여러 번 받지 않도록
 const inflight = new Map<string, Promise<Buffer | null>>();
+/** 마지막으로 원본에서 받지 못한 이유 (화면 안내·문제 확인용) */
+export let lastThumbError: string | null = null;
+// 일부 이미지 서버는 브라우저가 아닌 요청(기본 User-Agent)을 막아서 브라우저처럼 요청함
+const FETCH_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  Accept: "image/webp,image/*,*/*;q=0.8",
+};
 
 export function isValidThumbName(name: string) {
   return NAME_RE.test(name);
@@ -42,9 +50,21 @@ export async function getThumb(name: string): Promise<Buffer | null> {
   const running = inflight.get(name);
   if (running) return running;
   const job = (async () => {
-    const res = await fetch(`${SOURCE_BASE}/${name}`, { cache: "no-store" });
+    let res: Response;
+    try {
+      res = await fetch(`${SOURCE_BASE}/${name}`, { cache: "no-store", headers: FETCH_HEADERS });
+    } catch (e) {
+      // 인터넷 연결·보안 프로그램(인증서) 문제 등. 원인을 남겨 둠
+      const cause = (e as { cause?: { code?: string; message?: string } }).cause;
+      lastThumbError = `이미지 서버에 연결하지 못했어요 (${cause?.code ?? cause?.message ?? (e as Error).message})`;
+      throw new Error(lastThumbError);
+    }
     if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`썸네일 ${name} 받기 실패 (${res.status})`);
+    if (!res.ok) {
+      lastThumbError = `이미지 서버가 요청을 거절했어요 (HTTP ${res.status})`;
+      throw new Error(lastThumbError);
+    }
+    lastThumbError = null;
     const buf = Buffer.from(await res.arrayBuffer());
     remember(name, buf);
     try {

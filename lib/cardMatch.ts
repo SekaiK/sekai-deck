@@ -5,7 +5,7 @@ import path from "path";
 import sharp from "sharp";
 import { featureDistance, thumbFeature } from "./screenshot";
 import { getMasterFile } from "./recommend";
-import { getThumb } from "./thumbs";
+import { getThumb, lastThumbError } from "./thumbs";
 import type { Region } from "./region";
 const CACHE_FILE = path.join(process.cwd(), ".cache", "card-features-v1.json");
 const CONCURRENCY = 16;
@@ -105,8 +105,17 @@ export interface MatchCandidate {
 }
 
 /** 각 칸 특징값에 대해 가장 가까운 카드 3장 (같은 카드는 한 번만) */
+export class CardFeatureError extends Error {}
+
 export async function matchTiles(tiles: number[][], region: Region = "kr"): Promise<MatchCandidate[][]> {
   const entries = await getCardFeatures(region);
+  // 카드 이미지를 하나도 받지 못하면 모든 칸이 "알아볼 수 없음"이 되므로, 원인을 알려 줌
+  if (entries.length === 0) {
+    building[region] = null; // 다음 요청에서 다시 받아 봄
+    throw new CardFeatureError(
+      `카드 이미지 정보를 만들지 못해서 대조할 수 없어요. ${lastThumbError ?? "카드 이미지를 받지 못했어요."} 인터넷 연결을 확인하고 잠시 후 다시 시도해 주세요.`,
+    );
+  }
   return tiles.map((tf) => {
     const scored = entries
       .map((e) => ({ cardId: e.cardId, trained: e.trained, distance: featureDistance(tf, e.f) }))

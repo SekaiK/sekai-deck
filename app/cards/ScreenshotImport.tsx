@@ -19,6 +19,20 @@ type Candidate = { cardId: number; trained: boolean; distance: number };
 
 /** 가장 비슷한 카드와의 차이가 이보다 크면 일러스트를 알아볼 수 없는 칸으로 보고 뺌 (제대로 맞은 카드는 보통 3~10) */
 const MAX_MATCH_DISTANCE = 15;
+/**
+ * 목록 맨 위 칸처럼 화면 가장자리의 흐린 효과가 덮인 칸은 차이가 15~20으로 커진다.
+ * 그래도 2등 후보와 차이가 크게 나면(맞은 카드가 분명하면) 이 값까지는 인정한다 (확인 필요로 표시됨)
+ */
+const MAX_CLEAR_MATCH_DISTANCE = 24;
+const CLEAR_MATCH_GAP = 8;
+
+/** 알아볼 수 있는 칸인지: 충분히 비슷하거나, 조금 덜 비슷해도 2등과 차이가 커서 어느 카드인지 분명할 때 */
+function isRecognizable(cands: Candidate[]) {
+  const [a, b] = cands;
+  if (!a) return false;
+  if (a.distance <= MAX_MATCH_DISTANCE) return true;
+  return a.distance <= MAX_CLEAR_MATCH_DISTANCE && (!b || b.distance - a.distance >= CLEAR_MATCH_GAP);
+}
 
 /** 칸을 찾지 못했을 때 덧붙이는 권장 브라우저 안내 */
 const BROWSER_TIP = " 사진이 맞는데도 안 되면 크롬이나 삼성 인터넷 브라우저로 다시 시도해 주세요.";
@@ -159,7 +173,7 @@ export default function ScreenshotImport({
       // 일러스트가 가려졌거나 카드가 아닌 칸은 비슷한 카드가 없으니 뺌
       const recognizable = found
         .map((f, i) => ({ f, cands: matches[i] ?? [] }))
-        .filter(({ cands }) => cands[0] && cands[0].distance <= MAX_MATCH_DISTANCE);
+        .filter(({ cands }) => isRecognizable(cands));
       const unknown = found.length - recognizable.length;
       setUnknownCount((c) => c + unknown);
       if (recognizable.length === 0) {

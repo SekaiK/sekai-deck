@@ -16,7 +16,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ name: s
         "Cache-Control": "public, max-age=31536000, immutable",
       },
     });
-  } catch {
-    return new Response("Upstream error", { status: 502 });
+  } catch (e) {
+    return new Response(`Upstream error: ${(e as Error).message}`, { status: 502 });
   }
 }

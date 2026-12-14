@@ -32,6 +32,17 @@
     order: 3;
     width: 100%;
     margin-left: 0;
+    /* 메뉴가 많아도 한 줄로, 넘치면 옆으로 밀어서 봄 */
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sitebar nav::-webkit-scrollbar {
+    display: none;
+  }
+  .sitebar nav a {
+    flex: none;
+    white-space: nowrap;
   }
   .region-switch {
     margin-left: auto;

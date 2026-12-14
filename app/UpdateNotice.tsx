@@ -1,14 +1,14 @@
 "use client";
 // 새 버전 알림: 열어 둔 화면보다 새 버전이 올라가 있으면 새로고침하라고 알려 줌
 //  - 이 화면의 빌드 이름(NEXT_PUBLIC_BUILD_ID)과 서버의 /version.json을 비교
-//  - 화면을 다시 볼 때(탭 전환·창 포커스)와 5분마다 확인
+//  - 화면을 다시 볼 때(탭 전환·창 포커스)와 1분마다 확인
 import { useEffect, useState } from "react";
 import { BASE_PATH } from "@/lib/region";
 import "./updateNotice.css";
 
 const MY_BUILD = process.env.NEXT_PUBLIC_BUILD_ID ?? "";
-const CHECK_EVERY_MS = 5 * 60 * 1000;
-const MIN_GAP_MS = 30 * 1000;
+const CHECK_EVERY_MS = 60 * 1000;
+const MIN_GAP_MS = 15 * 1000;
 
 export default function UpdateNotice() {
   const [next, setNext] = useState<{ id: string; version: string } | null>(null);

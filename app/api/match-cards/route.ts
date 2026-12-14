@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCardFeatures, matchTiles } from "@/lib/cardMatch";
+import { CardFeatureError, getCardFeatures, matchTiles } from "@/lib/cardMatch";
 import { regionOfRequest } from "@/lib/region";
 import { FEATURE } from "@/lib/screenshot";
 
@@ -45,6 +45,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ matches: await matchTiles(clean as number[][], regionOfRequest(req, body.region)) });
   } catch (e) {
     console.error(e);
+    if (e instanceof CardFeatureError) return NextResponse.json({ error: e.message }, { status: 503 });
     return NextResponse.json({ error: "카드 대조 중 문제가 생겼습니다. 잠시 후 다시 시도해 주세요." }, { status: 500 });
   }
 }

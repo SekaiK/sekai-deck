@@ -13,6 +13,7 @@ import { deckFoundKey } from "../StartSteps";
 import Term from "../Term";
 import { usePresets } from "../usePresets";
 import CardPicker from "./CardPicker";
+import { computeDecks } from "./compute";
 import DeckCompare, { statsOf } from "./DeckCompare";
 import { effectiveSkill, fmtSkill } from "./deckUtil";
 import { MAX_SAVED_DECKS, useSavedDecks, type SavedDeck } from "./useSavedDecks";
@@ -22,8 +23,6 @@ import "./teammates.css";
 
 /** 공방 랜덤 곡 (서버의 RANDOM_MUSIC_ID와 같은 값) */
 const RANDOM_SONG = -1;
-/** 서버 API로 계산할 때 응답을 기다리는 최대 시간 (네트워크 문제로 응답이 없을 때를 대비) */
-const REQUEST_TIMEOUT_MS = 100_000;
 /** 멀티 라이브 팀원 입력을 이 브라우저에 저장하는 이름 */
 const TEAM_KEY = "sekai-deck-kr:teammates";
 /** 덱 편성 화면의 자세한 설정을 펼쳐 두었는지 */
@@ -97,25 +96,6 @@ const newPull = (card: CardView): OwnedCard => ({
  * 덱 계산: 브라우저에서 바로 계산 (사이트에 함께 올린 게임 데이터 사용).
  * 사이트에 계산용 데이터가 없으면(계산 서버에서 화면을 직접 열었을 때 등) 서버 API로 계산.
  */
-async function computeDecks(input: RecommendInput): Promise<RecommendResult> {
-  const { recommendInBrowser, ClientDataMissing } = await import("@/lib/recommendClient");
-  try {
-    return await recommendInBrowser(input);
-  } catch (e) {
-    if (!(e instanceof ClientDataMissing)) throw e;
-  }
-  const res = await fetch("/api/recommend", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-    // 응답이 오지 않으면 무한히 기다리지 않도록
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error ?? "덱을 계산하지 못했습니다.");
-  return data as RecommendResult;
-}
-
 type Saved = {
   result: RecommendResult;
   presetName: string;

@@ -14,6 +14,7 @@ import {
   type UserCard,
 } from "sekai-calculator";
 import { DeckSearchError, evaluateDeck, searchDecks, type ScoredDeck, type SearchSpec } from "./deckSearch";
+import { buildEncoreGuide, buildHelperGuide, GuideError, type EncoreGuideResult, type HelperGuideResult } from "./guide";
 import { clampCharacterRank, clampSkill, emptyGrowth, type Growth, type OwnedCard } from "./presets";
 import type { Region } from "./region";
 import { makeScorer, type Teammate } from "./teamScore";
@@ -150,6 +151,11 @@ export interface RecommendInput {
    * 있으면 결과의 decks는 비고 evaluations에 같은 순서로 담김.
    */
   evaluateDecks?: number[][];
+  /**
+   * 목표 덱 가이드라인: 덱을 찾지 않고 헬퍼 덱(실효 스킬이 가장 높은 덱과 대안) 길잡이를 만듦 (결과는 guide).
+   * unit이 있으면 그 유닛 카드로만(앵콜 덱도). encore면 속성별 앵콜 덱을 찾음 (결과는 encoreGuide). target은 없어도 됨.
+   */
+  guide?: { target?: number | null; encore?: boolean; unit?: string | null };
   /** 서버 (없으면 한국 서버) */
   region?: Region;
 }
@@ -183,6 +189,10 @@ export interface RecommendResult {
   difficulty: string;
   /** 덱 비교용으로 평가한 덱 (evaluateDecks와 같은 순서). 쓸 수 없는 덱은 이유를 담음 */
   evaluations?: DeckEvaluation[];
+  /** 목표 덱 가이드라인 결과 */
+  guide?: HelperGuideResult;
+  /** 속성별 앵콜 덱 결과 */
+  encoreGuide?: EncoreGuideResult;
   decks: {
     eventPoint: number;
     liveScore: number;
@@ -516,7 +526,13 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
   return async function recommendDecks(input: RecommendInput): Promise<RecommendResult> {
     const region = input.region ?? "kr";
     const [masterCards, cardEpisodes, events] = await Promise.all([
-      getMasterFile<{ id: number; cardRarityType: string; characterId: number; releaseAt: number; specialTrainingSkillId?: number }>(
+      getMasterFile<{
+        id: number;
+        cardRarityType: string;
+        characterId: number;
+        releaseAt: number;
+        specialTrainingSkillId?: number;
+      }>(
         "cards",
         region,
       ),
@@ -536,10 +552,7 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
       episodesByCard.set(e.cardId, [...(episodesByCard.get(e.cardId) ?? []), { id: e.id, part: e.cardEpisodePartType }]);
 
     // 체크한 카드를 라이브러리의 유저 카드 형식으로 변환 (레벨은 최대로 가정)
-    const ownedCards: UserCard[] = Object.entries(input.cards)
-      .map(([id, o]) => ({ cardId: Number(id), owned: o }))
-      .filter(({ cardId }) => rarityById.has(cardId))
-      .map(({ cardId, owned }) => {
+    const toUserCard = (cardId: number, owned: OwnedCard): UserCard => {
         const rarity = rarityById.get(cardId)!;
         const canTrain = rarity === "rarity_3" || rarity === "rarity_4";
         return {
@@ -565,7 +578,11 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
             };
           }),
         };
-      });
+    };
+    const ownedCards: UserCard[] = Object.entries(input.cards)
+      .map(([id, o]) => ({ cardId: Number(id), owned: o }))
+      .filter(({ cardId }) => rarityById.has(cardId))
+      .map(({ cardId, owned }) => toUserCard(cardId, owned));
 
     // 출시일 기준: 그 이벤트가 끝나기(집계) 전에 출시된 카드만 사용.
     // 과거 이벤트에 나중에 나온 카드가 들어가지 않게 하고, 이벤트 기간 중에 나온 신규 카드는 포함한다.
@@ -586,7 +603,8 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
       );
     }
 
-    const metas = await getMusicMetas();
+    // 목표 덱 가이드라인은 곡과 상관없음
+    const metas = input.guide ? null : await getMusicMetas();
     const found = metas?.find((m) => m.music_id === input.musicId && m.difficulty === input.difficulty);
     let musicMeta: MusicMeta = found ?? FALLBACK_META;
     let metaSource: MetaSource = found ? "data" : "fallback";
@@ -631,12 +649,81 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
       userChallengeLiveSoloDecks: [],
     };
 
-    const provider: DataProvider = {
+    const providerOf = (data: Record<string, unknown>): DataProvider => ({
       getMasterData: <T,>(key: string) => getMasterFile<T>(key, region) as Promise<T>,
-      getUserDataAll: async () => userData,
-      getUserData: async <T,>(key: string) => (userData[key] ?? []) as T,
+      getUserDataAll: async () => data,
+      getUserData: async <T,>(key: string) => (data[key] ?? []) as T,
       getMusicMeta: async () => metas ?? [FALLBACK_META],
-    };
+    });
+    const provider = providerOf(userData);
+
+    // ---- 목표 덱 가이드라인 ----
+    if (input.guide) {
+      const encore = Boolean(input.guide.encore);
+      const target = Number(input.guide.target);
+      const targetOk = Number.isFinite(target) && target > 0 && target <= 1000;
+      const eventConfig = await new EventService(provider).getEventConfig(input.eventId);
+      const honorBonus = await new DeckCalculator(provider).getHonorBonusPower();
+      const areaItemLevels = await new AreaItemService(provider).getAreaItemLevels();
+      const usableOwned = Object.fromEntries(userCards.map((c) => [c.cardId, input.cards[c.cardId]]));
+      const baseRanks = Object.fromEntries(
+        (userData.userCharacters as { characterId: number; characterRank: number }[]).map((u) => [u.characterId, u.characterRank]),
+      );
+      // 새 카드 후보: 이벤트가 끝나기 전에 출시된 보유하지 않은 ★4·생일 카드
+      const newCardIds = masterCards
+        .filter((c) => !input.cards[c.id] && (c.cardRarityType === "rarity_4" || c.cardRarityType === "rarity_birthday") && releasedBy(c.id))
+        .map((c) => c.id);
+      const deps: Parameters<typeof buildHelperGuide>[2] = {
+        honorBonus,
+        eventConfig,
+        owned: usableOwned,
+        ranks: baseRanks,
+        maxRank,
+        characterOf: new Map(masterCards.map((c) => [c.id, c.characterId])),
+        newCardIds,
+        trainable: new Set(masterCards.filter((c) => c.cardRarityType === "rarity_3" || c.cardRarityType === "rarity_4").map((c) => c.id)),
+        timeLimitMs: SEARCH_BUDGET_MS / 2,
+        details: async (list, ranks) => {
+          const data = ranks
+            ? {
+                ...userData,
+                userCharacters: Object.entries(ranks).map(([ch, r]) => ({
+                  userId: 0,
+                  characterId: Number(ch),
+                  characterRank: Math.min(maxRank, clampCharacterRank(r)),
+                })),
+              }
+            : userData;
+          const ucs = list.filter((c) => rarityById.has(c.cardId)).map((c) => toUserCard(c.cardId, c.owned));
+          return new CardCalculator(providerOf({ ...data, userCards: ucs })).batchGetCardDetail(ucs, {}, eventConfig, areaItemLevels);
+        },
+      };
+      const units = ["light_sound", "idol", "street", "theme_park", "school_refusal", "piapro"];
+      const unit = input.guide.unit && units.includes(input.guide.unit) ? input.guide.unit : null;
+      let guide: HelperGuideResult | undefined;
+      let encoreGuide: EncoreGuideResult | undefined;
+      try {
+        if (encore) encoreGuide = await buildEncoreGuide(targetOk ? target : null, unit, deps);
+        else guide = await buildHelperGuide(targetOk ? target : null, unit, deps);
+      } catch (e) {
+        if (e instanceof GuideError) throw new RecommendError(e.message);
+        throw e;
+      }
+      return {
+        eventId: input.eventId,
+        liveType: "multi",
+        metaSource: "fallback",
+        musicTime: 0,
+        musicTimeSource: null,
+        teammatesUsed: 0,
+        excludedByRelease,
+        musicId: FALLBACK_META.music_id,
+        difficulty: FALLBACK_META.difficulty,
+        guide,
+        encoreGuide,
+        decks: [],
+      };
+    }
 
     // 월드 링크: 고른 챕터의 캐릭터로 계산 (챕터마다 보너스 캐릭터·유닛과 서포트 덱이 달라짐)
     let chapterChar: number | undefined;
