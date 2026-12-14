@@ -29,6 +29,9 @@ export interface GuideDeck {
   skillUps?: { cardId: number; from: number; to: number }[];
 }
 
+type SkillChange = { cardId: number; from: number; to: number };
+type RankChange = { characterId: number; from: number; to: number };
+
 /** 목표를 채우는 방법 하나 */
 export type GuideWay =
   | {
@@ -66,6 +69,8 @@ export type GuideWay =
       needSkillLevel: number;
       /** 새 카드 스킬 레벨 4일 때 실효 스킬 */
       effectiveAtMax?: number;
+      /** 새 카드와 함께 덱의 다른 카드도 키울 때 (덱은 이 상태로 보여 줌): 필요한 것과 그때 실효 스킬 */
+      full?: { skill: SkillChange[]; train: number[]; rank: RankChange[]; effectiveSkill: number };
     };
 
 export interface HelperGuideResult {
@@ -348,7 +353,10 @@ export async function buildHelperGuide(target: number | null, unit: string | nul
     if (differs) alts.push(e);
   }
 
-  const curLevel = (id: number) => Math.min(MAX_SKILL_LEVEL, Math.max(1, Math.round(deps.owned[id]?.skillLevel ?? 1)));
+  /** 프리셋에 없는 카드를 얻었다고 칠 때 그 카드의 육성 상태 (보유 카드처럼 다룸) */
+  let extraOwned: Record<number, OwnedCard> = {};
+  const ownedOf = (id: number) => extraOwned[id] ?? deps.owned[id];
+  const curLevel = (id: number) => Math.min(MAX_SKILL_LEVEL, Math.max(1, Math.round(ownedOf(id)?.skillLevel ?? 1)));
   const curRank = (ch: number) => Math.min(deps.maxRank, Math.max(1, Math.round(deps.ranks[ch] ?? 1)));
   const allRanks = (r: (ch: number) => number) => Object.fromEntries(Array.from({ length: 26 }, (_, i) => [i + 1, r(i + 1)]));
   const upgrades: GuideWay[] = [];
@@ -362,7 +370,7 @@ export async function buildHelperGuide(target: number | null, unit: string | nul
     return [...e2.memo.values()].sort((a, b) => b.eff - a.eff || b.power - a.power)[0];
   };
 
-  const isTrained = (id: number) => Boolean(deps.owned[id]?.trained);
+  const isTrained = (id: number) => Boolean(ownedOf(id)?.trained);
   const canTrain = (id: number) => Boolean(deps.trainable?.has(id)) && !isTrained(id);
 
   /** 덱 하나의 육성 상태: 카드별 스킬 레벨·특훈, 캐릭터별 랭크 */
@@ -373,7 +381,7 @@ export async function buildHelperGuide(target: number | null, unit: string | nul
     const ds = await deps.details(
       ids.map((id) => ({
         cardId: id,
-        owned: { ...deps.owned[id], skillLevel: st.level.get(id) ?? curLevel(id), trained: st.train.has(id) || isTrained(id) },
+        owned: { ...ownedOf(id), skillLevel: st.level.get(id) ?? curLevel(id), trained: st.train.has(id) || isTrained(id) },
       })),
       st.rank.size > 0 ? ranks : undefined,
     );
@@ -517,13 +525,31 @@ export async function buildHelperGuide(target: number | null, unit: string | nul
       const pick = useOne ? x.one : x.four;
       const card = useOne ? x.nc : x.mx ?? x.nc;
       const deck = pick.evx.toDeck(pick.top, new Map([...base, card].map((c) => [c.cardId, c])));
+      // 새 카드와 함께 덱의 다른 카드도 키우면(스킬 레벨 4·특훈·캐릭터 랭크) 얼마까지 오르는지
+      let full: { deck: GuideDeck; skill: SkillChange[]; train: number[]; rank: RankChange[] } | undefined;
+      if (remaining() > 200) {
+        extraOwned = { [x.nc.cardId]: fresh };
+        const ids = x.four.top.ids;
+        const chars = Array.from(new Set(ids.map((id) => deps.characterOf.get(id)!)));
+        const all = await evalSetup(ids, {
+          level: new Map(ids.filter((id) => curLevel(id) < MAX_SKILL_LEVEL).map((id) => [id, MAX_SKILL_LEVEL])),
+          train: new Set(ids.filter(canTrain)),
+          rank: new Map(chars.filter((ch) => curRank(ch) < deps.maxRank).map((ch) => [ch, deps.maxRank])),
+        });
+        if (all.e.eff > x.four.top.eff + 1e-6) {
+          const m = await minimalSetup(ids, { skill: true, train: true, rank: true }, all.e.eff);
+          if (m) full = { deck: m.deck, skill: m.skill, train: m.train, rank: m.rank };
+        }
+        extraOwned = {};
+      }
       upgrades.push({
         kind: "newCard",
-        deck,
+        deck: full?.deck ?? deck,
         cardId: x.nc.cardId,
         effectiveAt1: x.one.top.eff,
         needSkillLevel: useOne ? 1 : MAX_SKILL_LEVEL,
         effectiveAtMax: x.four.top.eff,
+        full: full && { skill: full.skill, train: full.train, rank: full.rank, effectiveSkill: full.deck.effectiveSkill },
       });
     }
   }

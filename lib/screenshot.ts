@@ -435,6 +435,16 @@ function classify(v: number[] | null, templates: DigitTemplates, allowed: string
 /** 스킬 레벨 숫자 모양 (정규화된 12x16) */
 export function skillDigitVector(img: RGBAImage, t: TileBox): number[] | null {
   const { mask, w, h } = whiteMask(img, t, 31, 63, 42, 75);
+  // 띠 아래의 무지개 테두리가 밝게 찍히면 가로로 긴 흰 줄이 숫자보다 크게 잡혀서 숫자를 못 읽음(4가 1로 읽힘).
+  // 숫자는 칸 너비의 절반을 넘지 않으므로, 흰 부분이 가로로 70% 넘게 이어진 줄은 지움
+  for (let y = 0; y < h; y++) {
+    let run = 0, longest = 0;
+    for (let x = 0; x < w; x++) {
+      run = mask[y * w + x] ? run + 1 : 0;
+      if (run > longest) longest = run;
+    }
+    if (longest > w * 0.7) for (let x = 0; x < w; x++) mask[y * w + x] = 0;
+  }
   return normalizeMask(mask, w, h);
 }
 

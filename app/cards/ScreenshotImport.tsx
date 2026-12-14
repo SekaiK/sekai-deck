@@ -6,6 +6,7 @@ import type { OwnedCard } from "@/lib/presets";
 import { detectTilesWithCut, readDigits, tileFeature, type RGBAImage, type TileBox } from "@/lib/screenshot";
 import { CARD_SHOT_EXAMPLE } from "./guideImage";
 import "./shotGuide.css";
+import { readApiJson } from "@/lib/readJson";
 
 const RARITY_LABEL: Record<Rarity, string> = {
   rarity_4: "★4",
@@ -167,7 +168,7 @@ export default function ScreenshotImport({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tiles: found.map((f) => f.feature) }),
       });
-      const data = await res.json();
+      const data = await readApiJson<{ error?: string } & Record<string, unknown>>(res);
       if (!res.ok) throw new Error(data.error ?? "카드를 대조하지 못했습니다.");
       const matches = data.matches as Candidate[][];
       // 일러스트가 가려졌거나 카드가 아닌 칸은 비슷한 카드가 없으니 뺌

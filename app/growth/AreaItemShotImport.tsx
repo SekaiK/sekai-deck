@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AreaItemInfo } from "@/lib/growth";
 import "./areaItemShot.css";
+import { readApiJson } from "@/lib/readJson";
 
 interface ShotItem {
   preview: string;
@@ -66,15 +67,15 @@ export default function AreaItemShotImport({
       const form = new FormData();
       for (const f of images.slice(0, 10)) form.append("images", f);
       const res = await fetch("/api/area-items", { method: "POST", body: form });
-      const data = await res.json();
+      const data = await readApiJson<{ error?: string } & Record<string, unknown>>(res);
       if (!res.ok) throw new Error(data.error ?? "스크린샷을 읽지 못했습니다.");
       const found = data.items as ShotItem[];
-      setCutCount((c) => c + (data.cut as number));
+      setCutCount((c) => c + Number(data.cut ?? 0));
       if (found.length === 0) {
         setStatus({
           kind: "error",
           message:
-            data.cut > 0
+            Number(data.cut ?? 0) > 0
               ? "위아래가 잘린 칸만 있어서 읽지 못했어요. 아이템 칸이 온전히 보이게 캡처해 주세요."
               : "아이템 칸을 찾지 못했어요. 소지품의 에어리어 아이템 화면을 캡처했는지 확인해 주세요.",
         });

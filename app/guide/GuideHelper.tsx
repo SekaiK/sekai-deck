@@ -554,6 +554,16 @@ function WayText({
                 }`
               : `얻고 스킬 레벨을 4까지 올리면 ${fmtSkill(way.effectiveAtMax ?? way.deck.effectiveSkill)}%가 돼요. (스킬 레벨 1이면 ${fmtSkill(way.effectiveAt1)}%)`}
           </p>
+          {way.full && (
+            <>
+              <p className="guide-way-more">
+                덱의 다른 카드도 함께 키우면 최대 <strong>{fmtSkill(way.full.effectiveSkill)}%</strong>예요. 아래 덱은 이 상태예요.
+              </p>
+              {way.full.train.length > 0 && trainList(way.full.train)}
+              {way.full.skill.length > 0 && skillList(way.full.skill)}
+              {way.full.rank.length > 0 && rankList(way.full.rank)}
+            </>
+          )}
         </div>
       );
   }
@@ -587,8 +597,15 @@ function wayOpts(w: GuideWay): Partial<DeckViewOpts> {
       for (const id of w.train ?? []) marks[id] = marks[id] ? `특훈 · ${marks[id]}` : "특훈";
       return { marks, levels: Object.fromEntries(w.skill.map((c) => [c.cardId, c.to])) };
     }
-    case "newCard":
-      return { marks: { [w.cardId]: "새 카드" }, levels: { [w.cardId]: w.needSkillLevel } };
+    case "newCard": {
+      if (!w.full) return { marks: { [w.cardId]: "새 카드" }, levels: { [w.cardId]: w.needSkillLevel } };
+      // 함께 키운 상태: 바꿔야 하는 카드 모두 표시
+      const marks: Record<number, string> = Object.fromEntries(w.full.skill.map((c) => [c.cardId, `Lv ${c.from}→${c.to}`]));
+      for (const id of w.full.train) marks[id] = marks[id] ? `특훈 · ${marks[id]}` : "특훈";
+      marks[w.cardId] = marks[w.cardId] ? `새 카드 · ${marks[w.cardId]}` : "새 카드";
+      const levels: Record<number, number> = { [w.cardId]: 1, ...Object.fromEntries(w.full.skill.map((c) => [c.cardId, c.to])) };
+      return { marks, levels };
+    }
     default:
       return {};
   }
