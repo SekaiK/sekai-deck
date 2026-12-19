@@ -8,6 +8,13 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "4.5",
+    title: "에어리어 아이템 스크린샷 오류 수정",
+    items: [
+      "내실 화면에서 에어리어 아이템 스크린샷을 넣으면 '계산 서버에서 알 수 없는 응답이 왔어요 (405)' 오류가 나던 문제를 고쳤어요.",
+    ],
+  },
+  {
     version: "4.4",
     title: "스크린샷 여러 장 대조 오류 수정",
     items: [
