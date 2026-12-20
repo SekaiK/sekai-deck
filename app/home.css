@@ -86,6 +86,19 @@
   gap: 16px;
   align-items: stretch;
 }
+/* 오른쪽 칸: 시프트 짜기 + 랭킹판을 위아래로 */
+.menu-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.menu-side .menu-shift {
+  flex: 1;
+}
+.menu-ranking {
+  gap: 14px;
+}
 .menu-card {
   --accent: var(--focus);
   position: relative;

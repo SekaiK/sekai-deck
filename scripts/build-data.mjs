@@ -84,10 +84,17 @@ const TRIM = {
   musicDifficulties: (list) => list.map((d) => pick(d, ["id", "musicId", "musicDifficulty", "playLevel", "totalNoteCount"])),
 };
 
+const BROWSER_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  Accept: "application/json,*/*;q=0.8",
+};
+
 async function fetchText(url) {
   for (let i = 0; i < 3; i++) {
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(180_000) });
+      // storage.sekai.best(곡 메타)는 브라우저가 아닌 요청을 막는 경우가 있어 브라우저처럼 요청함
+      const res = await fetch(url, { signal: AbortSignal.timeout(180_000), headers: BROWSER_HEADERS });
       if (res.status === 404) return null;
       if (res.ok) return await res.text();
       throw new Error(`${url} ${res.status}`);

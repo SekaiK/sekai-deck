@@ -15,8 +15,9 @@
   color-scheme: light;
 }
 
+/* 다크 모드: 위쪽 메뉴의 테마 버튼으로 화이트·다크를 고름 (app/ThemeToggle.tsx). 고른 적이 없으면 기기 설정을 따름 */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --paper: #17152a;
     --surface: #211e38;
     --ink: #eceaf7;
@@ -25,6 +26,15 @@
     --focus: #8ea2ff;
     color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --paper: #17152a;
+  --surface: #211e38;
+  --ink: #eceaf7;
+  --muted: #a19dbd;
+  --line: #36325a;
+  --focus: #8ea2ff;
+  color-scheme: dark;
 }
 
 * {

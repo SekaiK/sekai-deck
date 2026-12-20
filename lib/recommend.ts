@@ -11,6 +11,11 @@ export * from "./recommendCore";
 
 const MUSIC_META_URL = process.env.MUSIC_META_URL ?? "https://storage.sekai.best/sekai-best-assets/music_metas.json";
 const CACHE_MS = 60 * 60 * 1000;
+const BROWSER_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  Accept: "application/json,*/*;q=0.8",
+};
 
 // ---------- 메모리 캐시 (큰 JSON이라 Next 데이터 캐시 대신 사용) ----------
 const memo = new Map<string, { at: number; value: Promise<unknown> }>();
@@ -50,7 +55,8 @@ export function getMasterFile<T>(key: string, region: Region = "kr"): Promise<T[
 export async function getMusicMetas(): Promise<MusicMeta[] | null> {
   try {
     return await cached("musicMetas", async () => {
-      const res = await fetchWithRetry(MUSIC_META_URL, { next: { revalidate: false, tags: ["master"] } });
+      // storage.sekai.best는 브라우저가 아닌 요청을 막는 경우가 있어 브라우저처럼 요청함
+      const res = await fetchWithRetry(MUSIC_META_URL, { next: { revalidate: false, tags: ["master"] }, headers: BROWSER_HEADERS });
       if (!res.ok) throw new Error(`music_metas ${res.status}`);
       return (await res.json()) as MusicMeta[];
     });

@@ -387,7 +387,8 @@ export function createRecommender({ getMasterFile, getMusicMetas }: DataLoaders)
         music_id: musicId,
         difficulty,
         music_time: time,
-        event_rate: 100,
+        // 이벤트 포인트 배율은 곡 길이에 따라 정해져서(74.8초 100 ~ 180초 130), 길이가 비슷한 곡들의 중앙값을 씀
+        event_rate: median(near.map((m) => m.event_rate)),
         base_score: mean((m) => m.base_score),
         base_score_auto: mean((m) => m.base_score_auto),
         skill_score_solo: meanArr((m) => m.skill_score_solo),

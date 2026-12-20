@@ -5,6 +5,7 @@ import OnlineCount from "./OnlineCount";
 import SiteNav from "./SiteNav";
 import Tutorial from "./Tutorial";
 import UpdateNotice from "./UpdateNotice";
+import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 const plex = IBM_Plex_Sans_KR({
@@ -20,7 +21,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ko">
+    // 테마는 화면이 그려지기 전에 붙여서 깜빡임이 없게 함 (그래서 서버 결과와 달라도 경고하지 않음)
+    <html lang="ko" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className={plex.className}>
         <ApiBridge />
         <SiteNav />

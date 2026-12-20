@@ -1,5 +1,5 @@
 "use client";
-// 메인 화면: 메뉴 2개 — 덱 편성(보유 카드 체크 · 내실 · 덱 편성 도우미)과 시프트 짜기
+// 메인 화면: 메뉴 3개 — 덱 편성(보유 카드 체크 · 내실 · 덱 편성 도우미), 시프트 짜기, 이벤트 랭킹판
 import Link from "next/link";
 import { useEffect, useState, type CSSProperties } from "react";
 import { loadStore } from "@/lib/presets";
@@ -171,6 +171,7 @@ export default function StartSteps({
         </div>
       </section>
 
+      <div className="menu-side">
       <section className="menu-card menu-shift" aria-labelledby="menu-shift" style={{ "--accent": "var(--happy)" } as CSSProperties}>
         <div className="menu-head">
           <span className="menu-icon" aria-hidden="true">
@@ -195,12 +196,32 @@ export default function StartSteps({
           </Link>
         </div>
       </section>
+
+      <section className="menu-card menu-ranking" aria-labelledby="menu-ranking" style={{ "--accent": "var(--cute)" } as CSSProperties}>
+        <div className="menu-head">
+          <span className="menu-icon" aria-hidden="true">
+            <Icon name="ranking" />
+          </span>
+          <div className="menu-head-text">
+            <h2 id="menu-ranking" className="menu-title">
+              이벤트 랭킹판
+            </h2>
+            <p className="menu-desc">지금 이벤트의 1~100위와 보더 점수, 1시간 동안 늘어난 점수를 볼 수 있어요.</p>
+          </div>
+        </div>
+        <div className="menu-actions">
+          <Link href={href("/ranking")} className="menu-cta">
+            랭킹 보러 가기 →
+          </Link>
+        </div>
+      </section>
+      </div>
     </div>
   );
 }
 
 /** 메뉴 아이콘 (선 아이콘) */
-function Icon({ name }: { name: "deck" | "shift" }) {
+function Icon({ name }: { name: "deck" | "shift" | "ranking" }) {
   const paths: Record<typeof name, React.ReactNode> = {
     deck: (
       <>
@@ -214,6 +235,12 @@ function Icon({ name }: { name: "deck" | "shift" }) {
       <>
         <rect x="3" y="5" width="18" height="16" rx="2" />
         <path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17h6" />
+      </>
+    ),
+    ranking: (
+      <>
+        <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+        <path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3" />
       </>
     ),
   };
