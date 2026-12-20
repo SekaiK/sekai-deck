@@ -26,7 +26,7 @@ function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
   return value;
 }
 
-/** 메모리에 보관한 게임 데이터를 비움 (오후 3시·8시 화면 갱신 때 새로 받도록) */
+/** 메모리에 보관한 게임 데이터를 비움 (낮 12시·오후 8시 화면 갱신 때 새로 받도록) */
 export function clearMasterCache() {
   memo.clear();
 }
@@ -34,7 +34,7 @@ export function clearMasterCache() {
 /** 게임 데이터 파일. region을 빼면 한국 서버 */
 export function getMasterFile<T>(key: string, region: Region = "kr"): Promise<T[]> {
   return cached(`master:${region}:${key}`, async () => {
-    // 화면을 정적으로 만들 수 있게 no-store 대신 태그 캐시 사용 (오후 3시·8시 갱신 때 함께 비워짐).
+    // 화면을 정적으로 만들 수 있게 no-store 대신 태그 캐시 사용 (낮 12시·오후 8시 갱신 때 함께 비워짐).
     // 2MB가 넘는 파일은 Next가 저장하지 않지만 위의 메모리 캐시로 충분함
     const res = await fetchWithRetry(`${REGIONS[region].masterBase}/${key}.json`, {
       next: { revalidate: false, tags: ["master"] },

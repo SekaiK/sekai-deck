@@ -4,7 +4,7 @@ import { refreshSecret } from "@/lib/refreshSchedule";
 
 export const dynamic = "force-dynamic";
 
-/** 오후 3시·8시 예약(lib/refreshSchedule.ts)이 부르는 화면 갱신. 같은 서버 안에서만 부를 수 있음 */
+/** 낮 12시·오후 8시 예약(lib/refreshSchedule.ts)이 부르는 화면 갱신. 같은 서버 안에서만 부를 수 있음 */
 export async function POST(req: Request) {
   if (req.headers.get("x-refresh-secret") !== refreshSecret()) {
     return new Response("Forbidden", { status: 403 });

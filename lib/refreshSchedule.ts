@@ -1,8 +1,14 @@
-// 오후 3시·8시(한국 시간) 화면 갱신 예약.
+// 낮 12시·오후 8시(한국 시간, 뽑기 갱신 시각) 화면 갱신 예약.
+// 정각에 한 번, 데이터가 늦게 올라온 경우를 대비해 1분 뒤에 한 번 더 갱신한다.
 // 화면(첫 화면, 보유 카드, 덱 편성 도우미, 내실)은 한 번 만들어 두고 계속 재사용하다가,
 // 이 시각에만 /api/revalidate를 불러 게임 데이터를 새로 받고 화면을 다시 만든다.
-/** 갱신 시각 (한국 시간, 시) */
-export const REFRESH_HOURS_KST = [15, 20];
+/** 갱신 시각 (한국 시간, [시, 분]) */
+export const REFRESH_TIMES_KST: [number, number][] = [
+  [12, 0],
+  [12, 1],
+  [20, 0],
+  [20, 1],
+];
 
 declare global {
   // eslint-disable-next-line no-var
@@ -26,8 +32,8 @@ export function nextRefreshAt(now = Date.now()) {
   const k = new Date(now + KST); // 한국 시간 기준 날짜·시각을 UTC 필드로 다룸
   const candidates: number[] = [];
   for (let day = 0; day <= 1; day++) {
-    for (const h of REFRESH_HOURS_KST) {
-      candidates.push(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() + day, h) - KST);
+    for (const [h, m] of REFRESH_TIMES_KST) {
+      candidates.push(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() + day, h, m) - KST);
     }
   }
   return Math.min(...candidates.filter((t) => t > now));
@@ -38,8 +44,8 @@ export function startRefreshSchedule() {
   const port = process.env.PORT ?? "3000";
   const schedule = () => {
     const at = nextRefreshAt();
-    // 이벤트 시작 직후 데이터가 확실히 반영되도록 1분 뒤에 갱신
-    const delay = at - Date.now() + 60 * 1000;
+    // 시계 오차로 정각보다 살짝 이르게 깨어나지 않도록 2초 여유
+    const delay = at - Date.now() + 2000;
     globalThis.__sekaiRefreshTimer = setTimeout(async () => {
       try {
         const res = await fetch(`http://127.0.0.1:${port}/api/revalidate`, {

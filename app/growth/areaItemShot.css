@@ -133,3 +133,24 @@
   color: var(--focus);
   font-variant-numeric: tabular-nums;
 }
+
+/* 이미 입력한 아이템 빼기 */
+.ai-skip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 4px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ai-skip input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--focus);
+}
+.ai-skip-note {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}

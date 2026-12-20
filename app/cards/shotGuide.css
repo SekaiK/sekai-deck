@@ -22,3 +22,24 @@
 .shot-guide-example figcaption strong {
   color: var(--ink);
 }
+
+/* 이미 보유한 카드 빼기 */
+.shot-skip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 4px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.shot-skip input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--focus);
+}
+.shot-skip-note {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}

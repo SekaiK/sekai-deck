@@ -123,7 +123,7 @@ async function load<T>(file: string, region: Region = "kr"): Promise<T> {
   const hit = loadMemo.get(url);
   if (hit && Date.now() - hit.at < LOAD_TTL_MS) return hit.value as Promise<T>;
   const value = (async () => {
-    // 시간으로 만료시키지 않고, 오후 3시·8시 갱신(app/api/revalidate) 때만 새로 받음
+    // 시간으로 만료시키지 않고, 낮 12시·오후 8시 갱신(app/api/revalidate) 때만 새로 받음
     const res = await fetchWithRetry(url, { next: { revalidate: false, tags: ["master"] } });
     if (!res.ok) throw new Error(`${file}.json 불러오기 실패 (${res.status})`);
     return res.json() as Promise<T>;

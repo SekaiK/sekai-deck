@@ -23,6 +23,28 @@ interface Row extends ShotItem {
 
 type Status = { kind: "idle" } | { kind: "working"; message: string } | { kind: "error"; message: string };
 
+/** "이미 있는 것 빼기" 체크 상태를 브라우저에 기억 */
+function useStoredFlag(key: string, initial: boolean) {
+  const [value, setValue] = useState(initial);
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(key);
+      if (v !== null) setValue(v === "1");
+    } catch {
+      // 저장소를 못 쓰면 기본값
+    }
+  }, [key]);
+  const set = (v: boolean) => {
+    setValue(v);
+    try {
+      localStorage.setItem(key, v ? "1" : "0");
+    } catch {
+      // 무시
+    }
+  };
+  return [value, set] as const;
+}
+
 export default function AreaItemShotImport({
   items,
   current,
@@ -38,6 +60,7 @@ export default function AreaItemShotImport({
   const [cutCount, setCutCount] = useState(0);
   const [done, setDone] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [skipEntered, setSkipEntered] = useStoredFlag("sekai-area-shot-skip-entered", false);
 
   // 같은 이름(뮤직 스피커)은 번호를 붙여 구분
   const labelOf = (() => {
@@ -116,7 +139,10 @@ export default function AreaItemShotImport({
   const update = (key: string, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
-  const picked = rows.filter((r) => r.pick !== null);
+  // "이미 입력한 아이템 빼기"를 켜면 레벨이 이미 입력된 아이템은 목록과 반영에서 뺌
+  const shown = skipEntered ? rows.filter((r) => r.pick === null || !(current[r.pick] > 0)) : rows;
+  const hiddenEntered = rows.length - shown.length;
+  const picked = shown.filter((r) => r.pick !== null);
   const unsure = picked.filter((r) => !r.sure).length;
 
   const apply = () => {
@@ -185,14 +211,26 @@ export default function AreaItemShotImport({
           {status.kind === "error" && <p className="hint ai-warn">{status.message}</p>}
           {done && <p className="hint">{done}</p>}
 
-          {rows.length > 0 && (
+          <label className="ai-skip">
+            <input type="checkbox" checked={skipEntered} onChange={(e) => setSkipEntered(e.target.checked)} />
+            이미 입력한 아이템은 빼기
+            <span className="ai-skip-note">(레벨이 이미 입력된 아이템은 그대로 두고, 아직 비어 있는 아이템만 채워요)</span>
+          </label>
+
+          {skipEntered && hiddenEntered > 0 && (
+            <p className="hint">
+              이미 입력한 아이템 {hiddenEntered}개는 뺐어요.{shown.length === 0 && " 새로 채울 아이템이 없어요."}
+            </p>
+          )}
+
+          {shown.length > 0 && (
             <>
               <p className="hint">
-                읽은 아이템 {rows.length}개{unsure > 0 && `, 이 중 ${unsure}개는 확인이 필요해요`}.
+                읽은 아이템 {shown.length}개{unsure > 0 && `, 이 중 ${unsure}개는 확인이 필요해요`}.
                 {cutCount > 0 && ` 위아래가 잘린 칸 ${cutCount}개는 뺐어요.`} 틀린 것은 고친 뒤 반영하세요.
               </p>
               <ul className="ai-list">
-                {rows.map((r) => {
+                {shown.map((r) => {
                   const it = r.pick !== null ? itemById.get(r.pick) : undefined;
                   const now = r.pick !== null ? current[r.pick] ?? 0 : 0;
                   return (

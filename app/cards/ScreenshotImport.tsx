@@ -101,6 +101,28 @@ function cropUrl(canvas: HTMLCanvasElement, t: TileBox) {
   return c.toDataURL("image/jpeg", 0.85);
 }
 
+/** "이미 있는 것 빼기" 체크 상태를 브라우저에 기억 */
+function useStoredFlag(key: string, initial: boolean) {
+  const [value, setValue] = useState(initial);
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(key);
+      if (v !== null) setValue(v === "1");
+    } catch {
+      // 저장소를 못 쓰면 기본값
+    }
+  }, [key]);
+  const set = (v: boolean) => {
+    setValue(v);
+    try {
+      localStorage.setItem(key, v ? "1" : "0");
+    } catch {
+      // 무시
+    }
+  };
+  return [value, set] as const;
+}
+
 export default function ScreenshotImport({
   cardById,
   charName,
@@ -119,6 +141,7 @@ export default function ScreenshotImport({
   const [cutCount, setCutCount] = useState(0);
   const [unknownCount, setUnknownCount] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [skipOwned, setSkipOwned] = useStoredFlag("sekai-shot-skip-owned", false);
 
   // 패널을 열면 서버가 카드 이미지 정보를 미리 준비하게 함 (처음 한 번은 오래 걸림)
   useEffect(() => {
@@ -235,7 +258,11 @@ export default function ScreenshotImport({
   const update = (key: string, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
-  const picked = rows.filter((r) => r.pick >= 0 && r.candidates[r.pick]);
+  // "이미 보유한 카드 빼기"를 켜면 지금 고른 카드가 보유 카드인 칸은 목록과 반영에서 뺌
+  const isOwnedRow = (r: Row) => r.pick >= 0 && ownedIds.has(r.candidates[r.pick]?.cardId ?? -1);
+  const shown = skipOwned ? rows.filter((r) => !isOwnedRow(r)) : rows;
+  const hiddenOwned = rows.length - shown.length;
+  const picked = shown.filter((r) => r.pick >= 0 && r.candidates[r.pick]);
   const unsure = picked.filter((r) => !r.sure || !r.digitsSure).length;
 
   const apply = () => {
@@ -362,16 +389,28 @@ export default function ScreenshotImport({
           {status.kind === "error" && <p className="hint warn">{status.message}</p>}
           {done && <p className="hint">{done}</p>}
 
-          {rows.length > 0 && (
+          <label className="shot-skip">
+            <input type="checkbox" checked={skipOwned} onChange={(e) => setSkipOwned(e.target.checked)} />
+            이미 보유한 카드는 빼기
+            <span className="shot-skip-note">(보유 카드에 이미 체크된 카드는 저장된 값 그대로 두고 새 카드만 추가해요)</span>
+          </label>
+
+          {skipOwned && hiddenOwned > 0 && (
+            <p className="hint">
+              이미 보유한 카드 {hiddenOwned}장은 뺐어요.{shown.length === 0 && " 새로 추가할 카드가 없어요."}
+            </p>
+          )}
+
+          {shown.length > 0 && (
             <>
               <p className="hint">
-                인식한 카드 {rows.length}장{unsure > 0 && `, 이 중 ${unsure}장은 확인이 필요해요`}.
+                인식한 카드 {shown.length}장{unsure > 0 && `, 이 중 ${unsure}장은 확인이 필요해요`}.
                 {cutCount > 0 && ` 사진 가장자리에서 잘린 카드 ${cutCount}장은 뺐어요.`}
                 {unknownCount > 0 && ` 일러스트로 카드를 알아볼 수 없는 칸 ${unknownCount}개도 뺐어요.`} 틀린 카드는 다른
                 후보를 고르거나 제외하고, 스킬 레벨과 마랭을 확인한 뒤 반영하세요.
               </p>
               <ul className="shot-list">
-                {rows.map((r) => {
+                {shown.map((r) => {
                   const c = r.pick >= 0 ? r.candidates[r.pick] : undefined;
                   const card = c ? cardById.get(c.cardId) : undefined;
                   return (
@@ -462,7 +501,7 @@ export default function ScreenshotImport({
                   {picked.length}장 보유 카드에 반영
                 </button>
               </div>
-              <p className="hint">이미 체크된 카드는 스크린샷 값으로 바뀌어요.</p>
+              {!skipOwned && <p className="hint">이미 체크된 카드는 스크린샷 값으로 바뀌어요.</p>}
             </>
           )}
         </div>
