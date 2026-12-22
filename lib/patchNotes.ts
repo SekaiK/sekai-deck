@@ -8,6 +8,14 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "4.8",
+    title: "검색 노출 개선",
+    items: [
+      "구글에서 '프세카 덱 편성', '덱 시뮬레이터' 같은 말로 찾았을 때 사이트가 잘 보이도록 페이지마다 제목과 설명을 정리했어요.",
+      "링크를 공유하면 페이지 제목과 설명이 미리보기로 보여요.",
+    ],
+  },
+  {
     version: "4.7",
     title: "이벤트 랭킹판 · 이벤런 계산기 · 다크 모드",
     items: [
