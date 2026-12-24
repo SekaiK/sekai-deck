@@ -724,3 +724,17 @@ input[type="search"] {
     font-size: 13px;
   }
 }
+
+/* 모든 화면 아래쪽 권리 안내 (app/SiteFooter.tsx) */
+.site-footer {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px 20px 72px; /* 오른쪽 아래 접속자 수 칸에 가리지 않게 아래 여백 */
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.site-footer p {
+  margin: 0 0 4px;
+}

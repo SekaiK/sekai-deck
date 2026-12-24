@@ -8,6 +8,15 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "4.9",
+    title: "사이트 아이콘 · 권리 안내",
+    items: [
+      "사이트 아이콘이 생겼어요. 브라우저 탭과 북마크, 검색 결과에 보여요.",
+      "구글 검색 결과에 사이트 이름이 '세카이 덱 메이커'로 나오도록 정보를 넣었어요.",
+      "모든 화면 아래쪽에 비공식 팬 사이트이며 게임 이미지와 명칭의 권리는 각 권리자에게 있다는 안내를 넣었어요.",
+    ],
+  },
+  {
     version: "4.8",
     title: "검색 노출 개선",
     items: [
