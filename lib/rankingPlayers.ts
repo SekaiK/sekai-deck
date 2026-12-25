@@ -21,8 +21,8 @@ const TRACK_EXPIRE = 36 * HOUR;
 const FULL_SPEED_GAMES = 28;
 /** 짧은 간격 기록에서 1판 점수를 정하는 위치 (아래쪽 30%: 두 판이 겹친 간격의 영향을 덜 받게) */
 const PER_GAME_QUANTILE = 0.3;
-/** 한 판에 걸리는 가장 짧은 시간 (짧은 곡 약 75초 + 방·결과 화면) */
-const MIN_GAME_MS = 100 * 1000;
+/** 한 판에 걸리는 가장 짧은 시간: 한국 서버에서 쉬지 않고 돌아도 시간당 30~31판이 최대 (약 116초) */
+const MIN_GAME_MS = 116 * 1000;
 /** 간격 길이로 본 최대 판수: 간격 안에 끝날 수 있는 판 수 */
 const maxGames = (gapMs: number) => Math.floor(gapMs / MIN_GAME_MS) + 1;
 const KST = 9 * HOUR;
@@ -132,6 +132,8 @@ export class RankingTracker {
     this.current = new Map();
     const top = rows.filter((x) => x[0] <= 100).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     for (const [r, s, n] of top) {
+      // 이름이 비어 있는 유저는 여러 명이 섞이므로 기록을 이어 붙이지 않음
+      if (!n.trim()) continue;
       const list = this.byName.get(n) ?? [];
       let best: Track | null = null;
       for (const tr of list) {
@@ -202,6 +204,15 @@ export class RankingTracker {
     }
     // 1판에 걸리는 시간 (짧은 간격 기록에서, 없으면 2.5분)
     const minPerGame = 2.5;
+    // 라이브 보너스를 쓴 판은 안 쓴 판보다 점수가 수십 배라서, 기준 점수를 둘로 나눔:
+    // 작은 판(보너스 없음) 기준 = 아래쪽 30%, 큰 판(보너스 사용) 기준 = 작은 판의 5배 넘는 증가량들의 아래쪽 30%
+    const bigDeltas = fineDeltas.filter((d) => d > perGame * 5);
+    const bigRef = perGameSure && bigDeltas.length >= 5 ? quantile(bigDeltas, PER_GAME_QUANTILE) : 0;
+    /** 짧은 간격 하나의 판수: 그 증가량이 속한 쪽 기준 점수의 몇 배인지 (점수 흔들림을 감안해 0.9배 기준, 최소 1판, 최대는 간격 길이로) */
+    const fineGames = (d: number, cap: number) => {
+      const ref = bigRef > 0 && d > perGame * 5 ? bigRef : perGame;
+      return Math.min(cap, Math.max(1, ref > 0 ? Math.floor(d / (ref * 0.9)) : 1));
+    };
 
     // 시간 칸별 합계
     const hours = new Map<number, [number, number, number]>();
@@ -221,7 +232,7 @@ export class RankingTracker {
       if (d <= 0) continue;
       const fine = t1 - t0 <= FINE_GAP;
       const cap = maxGames(t1 - t0);
-      const games = fine ? Math.min(cap, Math.max(1, perGame > 0 ? Math.round(d / perGame) : 1)) : perGame > 0 ? Math.min(cap, d / perGame) : 0;
+      const games = fine ? fineGames(d, cap) : perGame > 0 ? Math.min(cap, d / (bigRef > 0 && d / perGame > (t1 - t0) / MIN_GAME_MS * 5 ? bigRef : perGame)) : 0;
       const play = fine ? Math.min((t1 - t0) / MIN, games * minPerGame + 1) : games * minPerGame;
       totalGames += games;
       totalPlay += play;
