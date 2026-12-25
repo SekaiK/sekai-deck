@@ -8,6 +8,14 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "4.10",
+    title: "랭킹판 판수 계산 수정",
+    items: [
+      "랭킹판 유저 창에서 라이브 보너스를 안 쓰고 도는 유저의 추정 판수가 수천~수만 판처럼 터무니없이 크게 나오던 문제를 고쳤어요. 이제 기록 간격(약 3분) 안에 실제로 할 수 있는 판수까지만 세요.",
+      "유저 창의 '판당' 점수를 보통 한 판에 오르는 점수로 보여 줘요.",
+    ],
+  },
+  {
     version: "4.9",
     title: "사이트 아이콘 · 권리 안내",
     items: [

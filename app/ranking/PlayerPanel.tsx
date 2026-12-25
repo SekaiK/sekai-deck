@@ -167,7 +167,7 @@ export default function PlayerPanel({
                   <div>
                     <span>추정 판수</span>
                     <strong>{fmt(p.total.games)}판</strong>
-                    <small>판당 약 {short(p.perGame)}</small>
+                    <small>판당 보통 {short(p.typicalGain ?? p.perGame)}</small>
                   </div>
                 </>
               )}
@@ -216,7 +216,7 @@ export default function PlayerPanel({
             <p className="pp-note">
               {p
                 ? p.perGameSure && p.fineRatio >= 0.7
-                  ? "판수는 약 3분 간격 기록에서 점수가 오른 횟수를 센 추정값이에요. 한 간격에 두 판 이상 들어가면 판당 점수로 나눠 셌어요."
+                  ? "판수는 약 3분 간격 기록에서 점수가 오른 횟수를 센 추정값이에요. 한 간격에 점수가 크게 오르면 2판으로 세는데, 라이브 보너스를 판마다 다르게 쓰면 실제보다 조금 많게 나올 수 있어요."
                   : "기록 간격이 길었던 구간이 있어서, 그 구간의 판수는 늘어난 점수를 판당 점수로 나눈 어림값이에요."
                 : "보더는 그 등수 자리의 점수라서, 시간마다 그 자리 사람이 바뀔 수 있어요."}
               {p && " 이름이 같은 유저는 구분하지 못할 수 있어요."}

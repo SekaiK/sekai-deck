@@ -3,8 +3,10 @@
 //
 // 판수 세는 방법
 // - 기록 간격이 짧으면(이벤트 중 약 3분) 그 사이에 점수가 오른 횟수를 판으로 센다.
-//   한 간격에 두 판 이상 들어갈 수 있어서 "1판 점수"로 나눠 반올림한다(최소 1판).
-// - 1판 점수는 짧은 간격의 증가량 중 아래쪽 30% 지점 값으로 정한다(두 판이 겹친 간격의 영향을 덜 받게).
+//   한 간격에 두 판이 들어갈 수 있어서 "1판 점수"로 나눠 반올림하되(최소 1판),
+//   한 판은 아무리 빨라도 약 100초(짧은 곡 + 대기)가 걸리므로 간격 길이로 최대 판수를 제한한다.
+//   (라이브 보너스를 안 쓴 판은 점수가 수십 분의 1이라 1판 점수만으로 나누면 판수가 터무니없이 커짐)
+// - 1판 점수는 짧은 간격 증가량의 아래쪽 30% 지점 값으로 정한다.
 // - 간격이 길면(30분 등) 늘어난 점수 ÷ 1판 점수로 어림한다. 짧은 간격 기록이 부족하면
 //   가장 많이 늘어난 1시간에 28판(약 2분에 1판)을 했다고 보고 1판 점수를 정한다.
 // - 유저는 이름으로 이어 붙인다. 이름이 같은 사람은 직전 점수를 넘지 않는 사람 중 가장 가까운 사람으로 본다.
@@ -17,8 +19,12 @@ const FINE_GAP = 6.5 * MIN;
 const TRACK_EXPIRE = 36 * HOUR;
 /** 짧은 간격 기록이 부족할 때 1판 점수를 정하는 기준: 가장 많이 늘어난 1시간에 이만큼 */
 const FULL_SPEED_GAMES = 28;
-/** 짧은 간격 기록에서 1판 점수를 정하는 위치 (아래쪽 30%) */
+/** 짧은 간격 기록에서 1판 점수를 정하는 위치 (아래쪽 30%: 두 판이 겹친 간격의 영향을 덜 받게) */
 const PER_GAME_QUANTILE = 0.3;
+/** 한 판에 걸리는 가장 짧은 시간 (짧은 곡 약 75초 + 방·결과 화면) */
+const MIN_GAME_MS = 100 * 1000;
+/** 간격 길이로 본 최대 판수: 간격 안에 끝날 수 있는 판 수 */
+const maxGames = (gapMs: number) => Math.floor(gapMs / MIN_GAME_MS) + 1;
 const KST = 9 * HOUR;
 
 export type SnapRow = [rank: number, score: number, name: string];
@@ -37,8 +43,10 @@ export interface PlayerFile {
   r: number;
   n: string;
   updatedAt: number;
-  /** 1판 점수 (자동 추정) */
+  /** 1판 점수 (판수 세는 기준, 자동 추정) */
   perGame: number;
+  /** 화면에 보여 줄 보통 1판 점수 (짧은 간격 증가량의 중앙값) */
+  typicalGain: number;
   /** 1판 점수를 짧은 간격 기록으로 정했으면 true, 어림이면 false */
   perGameSure: boolean;
   /** 짧은 간격 기록 비율 (0~1). 낮으면 판수가 어림값 */
@@ -212,7 +220,8 @@ export class RankingTracker {
       const d = s1 - s0;
       if (d <= 0) continue;
       const fine = t1 - t0 <= FINE_GAP;
-      const games = perGame > 0 ? (fine ? Math.max(1, Math.round(d / perGame)) : d / perGame) : 0;
+      const cap = maxGames(t1 - t0);
+      const games = fine ? Math.min(cap, Math.max(1, perGame > 0 ? Math.round(d / perGame) : 1)) : perGame > 0 ? Math.min(cap, d / perGame) : 0;
       const play = fine ? Math.min((t1 - t0) / MIN, games * minPerGame + 1) : games * minPerGame;
       totalGames += games;
       totalPlay += play;
@@ -228,6 +237,7 @@ export class RankingTracker {
       n: tr.n,
       updatedAt: last[0],
       perGame: Math.round(perGame),
+      typicalGain: Math.round(fineDeltas.length >= 8 ? quantile(fineDeltas, 0.5) : perGame),
       perGameSure,
       fineRatio: gainIntervals ? fineIntervals / gainIntervals : 0,
       total: { gain: last[1] - first[1], games: Math.round(totalGames), playMin: Math.round(totalPlay) },
