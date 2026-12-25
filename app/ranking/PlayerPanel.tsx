@@ -2,7 +2,8 @@
 
 // 랭킹판에서 유저(또는 보더 등수)를 눌렀을 때 뜨는 창.
 // 서버가 새 기록마다 만들어 두는 player-등수.json / border-등수.json을 받아
-// 요약(시속·추정 판수), 점수 그래프, 날짜별 판수·플레이 시간, 시간대별 점수를 보여 준다.
+// 요약(1시간·24시간·평균 시속), 점수 그래프, 날짜별·시간대별로 늘어난 점수를 보여 준다.
+// (판수는 마이세카이·오토·라이브 보너스·덱 성능에 따라 점수만으로 알 수 없어서 보여 주지 않음)
 import { useEffect, useMemo, useState } from "react";
 import { API_BASE } from "../ApiBridge";
 import type { Region } from "@/lib/region";
@@ -29,7 +30,6 @@ const dayLabel = (key: string) => {
 };
 const kst = (t: number) =>
   new Date(t).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
-const playText = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}시간 ${min % 60}분` : `${min}분`);
 
 function ScoreChart({ points }: { points: [number, number][] }) {
   if (points.length < 2) return null;
@@ -51,7 +51,7 @@ function ScoreChart({ points }: { points: [number, number][] }) {
 }
 
 type Loaded = PlayerFile | BorderFile;
-type Hour = { h: number; gain: number; games: number; play: number };
+type Hour = { h: number; gain: number };
 
 export default function PlayerPanel({
   region,
@@ -105,9 +105,7 @@ export default function PlayerPanel({
 
   const hours = useMemo<Hour[]>(() => {
     if (!data) return [];
-    return data.kind === "player"
-      ? data.hours.map(([h, gain, games, play]) => ({ h, gain, games, play }))
-      : data.hours.map(([h, gain]) => ({ h, gain, games: 0, play: 0 }));
+    return data.hours.map(([h, gain]) => ({ h, gain }));
   }, [data]);
   const days = useMemo(() => Array.from(new Set(hours.map((x) => dayKey(x.h)))).sort(), [hours]);
   const curDay = day && days.includes(day) ? day : days[days.length - 1] ?? null;
@@ -118,10 +116,7 @@ export default function PlayerPanel({
     const byH = new Map(hours.map((x) => [x.h, x]));
     return Array.from({ length: 24 }, (_, i) => ({ i, v: byH.get(start + i * HOUR) ?? null }));
   }, [curDay, hours]);
-  const daySum = dayRows.reduce(
-    (a, r) => ({ gain: a.gain + (r.v?.gain ?? 0), games: a.games + (r.v?.games ?? 0), play: a.play + (r.v?.play ?? 0) }),
-    { gain: 0, games: 0, play: 0 },
-  );
+  const dayGain = dayRows.reduce((a, r) => a + (r.v?.gain ?? 0), 0);
   const dayMax = Math.max(1, ...dayRows.map((r) => r.v?.gain ?? 0));
 
   return (
@@ -159,17 +154,10 @@ export default function PlayerPanel({
                 <strong>{data.h24 === null ? "—" : `+${short(data.h24)}`}</strong>
               </div>
               {p && (
-                <>
-                  <div>
-                    <span>평균 시속</span>
-                    <strong>{p.avgPerHour === null ? "—" : short(p.avgPerHour)}</strong>
-                  </div>
-                  <div>
-                    <span>추정 판수</span>
-                    <strong>{fmt(p.total.games)}판</strong>
-                    <small>판당 보통 {short(p.typicalGain ?? p.perGame)}</small>
-                  </div>
-                </>
+                <div>
+                  <span>평균 시속</span>
+                  <strong>{p.avgPerHour === null ? "—" : short(p.avgPerHour)}</strong>
+                </div>
               )}
             </div>
 
@@ -189,15 +177,8 @@ export default function PlayerPanel({
             <div className="pp-summary">
               <div>
                 <span>이날 늘어난 점수</span>
-                <strong>+{fmt(daySum.gain)}</strong>
+                <strong>+{fmt(dayGain)}</strong>
               </div>
-              {p && (
-                <div>
-                  <span>이날 판수 · 플레이 시간</span>
-                  <strong>{fmt(daySum.games)}판</strong>
-                  {daySum.play > 0 && <small> · 약 {playText(daySum.play)}</small>}
-                </div>
-              )}
             </div>
 
             <ol className="pp-hours">
@@ -208,18 +189,14 @@ export default function PlayerPanel({
                     <span className="pp-bar" style={{ width: `${((v?.gain ?? 0) / dayMax) * 100}%` }} />
                   </span>
                   <span className="pp-gain">{v ? `+${fmt(v.gain)}` : "—"}</span>
-                  {p && <span className="pp-games">{v?.games ? `${fmt(v.games)}판` : ""}</span>}
                 </li>
               ))}
             </ol>
 
             <p className="pp-note">
               {p
-                ? p.perGameSure && p.fineRatio >= 0.7
-                  ? "판수는 약 3분 간격 기록에서 점수가 오른 횟수를 센 추정값이에요. 한 간격에 점수가 크게 오르면 2판으로 세는데, 라이브 보너스를 판마다 다르게 쓰면 실제보다 조금 많게 나올 수 있어요."
-                  : "기록 간격이 길었던 구간이 있어서, 그 구간의 판수는 늘어난 점수를 판당 점수로 나눈 어림값이에요."
+                ? "시간대별 점수는 이벤트 중 약 3분마다 확인한 기록을 한국 시간 1시간 칸에 나눠 담은 값이에요. 이름이 같은 유저는 구분하지 못할 수 있어요."
                 : "보더는 그 등수 자리의 점수라서, 시간마다 그 자리 사람이 바뀔 수 있어요."}
-              {p && " 이름이 같은 유저는 구분하지 못할 수 있어요."}
             </p>
           </>
         )}

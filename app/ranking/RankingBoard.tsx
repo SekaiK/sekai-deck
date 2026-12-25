@@ -257,7 +257,7 @@ export default function RankingBoard({ region, snapshot, songs }: { region: Regi
             )}
           </nav>
 
-          {top.length > 0 && <p className="hint">유저를 누르면 시간대별로 늘어난 점수와 추정 판수를 볼 수 있어요.</p>}
+          {top.length > 0 && <p className="hint">유저를 누르면 점수 그래프와 시간대별로 늘어난 점수를 볼 수 있어요.</p>}
           {top.length > 0 && (
             <div className="rk-table">
               <div className="rk-row rk-head">
