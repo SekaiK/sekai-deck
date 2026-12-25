@@ -20,7 +20,19 @@ const BROWSER_HEADERS = {
 // ---------- 메모리 캐시 (큰 JSON이라 Next 데이터 캐시 대신 사용) ----------
 const memo = new Map<string, { at: number; value: Promise<unknown> }>();
 
+// 1시간 넘게 아무도 안 쓴 데이터는 메모리에서 비움 (일본판 카드 목록처럼 큰 파일이 계속 남지 않게)
+let sweeper: ReturnType<typeof setInterval> | null = null;
+function startSweeper() {
+  if (sweeper) return;
+  sweeper = setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of memo) if (now - v.at > CACHE_MS) memo.delete(k);
+  }, 10 * 60 * 1000);
+  sweeper.unref?.();
+}
+
 function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+  startSweeper();
   const hit = memo.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value as Promise<T>;
   const value = load().catch((e) => {

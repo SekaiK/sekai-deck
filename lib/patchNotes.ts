@@ -8,6 +8,13 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "4.11",
+    title: "서버 가볍게",
+    items: [
+      "랭킹판 순위를 모으는 서버가 메모리와 CPU를 덜 쓰도록 고쳤어요. 서버가 더 안정적으로 돌아가요.",
+    ],
+  },
+  {
     version: "4.10",
     title: "랭킹판 판수 계산 수정",
     items: [

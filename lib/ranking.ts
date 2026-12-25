@@ -11,6 +11,8 @@ import { promises as fs } from "fs";
 import path from "path";
 import { gzipSync } from "zlib";
 import { getMasterFile } from "./recommend";
+import { fetchWithRetry } from "./fetchRetry";
+import { REGIONS } from "./region";
 import { RankingTracker, type SnapRow } from "./rankingPlayers";
 import type { Region } from "./region";
 
@@ -24,7 +26,11 @@ export const FAST_CHECK_MS = 3 * 60 * 1000;
 const CHECK_OFFSET_MS = 20 * 1000;
 /** 시간당 증가량 계산에 쓰는 과거 기록 (이보다 오래된 건 메모리에 두지 않음) */
 const KEEP_MS = 3 * 60 * 60 * 1000;
-const ENABLED_REGIONS: Region[] = ["kr", "jp"];
+/** 수집할 서버 (환경 변수 RANKING_REGIONS=kr 처럼 줄일 수 있음, 기본은 한국·일본) */
+const ENABLED_REGIONS: Region[] = (process.env.RANKING_REGIONS ?? "kr,jp")
+  .split(",")
+  .map((x) => x.trim())
+  .filter((x): x is Region => x === "kr" || x === "jp");
 
 // ---------- 타입 ----------
 interface RawRanking {
@@ -227,20 +233,40 @@ async function eventInfo(region: Region, eventId: number) {
   };
 }
 
-// 카드 번호 → 썸네일 이름. 일본판 cards.json은 매우 커서 매번 읽지 않고 작은 표로 만들어 보관하고,
-// 12시간이 지났거나 모르는 카드가 나왔을 때(1시간에 한 번까지)만 새로 만든다.
+// 카드 번호 → 썸네일 이름.
+// 일본판 cards.json은 수십 MB라, 공용 메모리 캐시(getMasterFile)를 거치지 않고 직접 한 번 받아
+// 번호→이름만 남긴 작은 표를 파일(.ranking/지역/card-assets.json)로 저장해 두고 쓴다.
+// 다시 받는 건 표에 없는 카드가 나왔을 때뿐이고, 그것도 6시간에 한 번까지.
 const imageCache: Partial<Record<Region, { at: number; map: Map<number, string> }>> = {};
+const REFETCH_MS = 6 * 60 * 60 * 1000;
 async function cardImages(region: Region, need: number[]) {
-  const hit = imageCache[region];
-  const age = hit ? Date.now() - hit.at : Infinity;
-  const missing = hit ? need.some((id) => !hit.map.has(id)) : true;
-  if (hit && age < 12 * 60 * 60 * 1000 && !(missing && age > 60 * 60 * 1000)) return hit.map;
+  let hit = imageCache[region];
+  if (!hit) {
+    // 서버를 켠 직후: 저장해 둔 표부터 읽음
+    try {
+      const file = path.join(regionDir(region), "card-assets.json");
+      const saved = JSON.parse(await fs.readFile(file, "utf8")) as { at: number; cards: Record<string, string> };
+      hit = imageCache[region] = { at: saved.at, map: new Map(Object.entries(saved.cards).map(([k, v]) => [Number(k), v])) };
+    } catch {
+      // 없으면 아래에서 받음
+    }
+  }
+  const missing = !hit || need.some((id) => !hit!.map.has(id));
+  if (hit && (!missing || Date.now() - hit.at < REFETCH_MS)) return hit.map;
   try {
-    const cards = await getMasterFile<RawCard>("cards", region);
+    const res = await fetchWithRetry(`${REGIONS[region].masterBase}/cards.json`, { cache: "no-store" });
+    if (!res.ok) throw new Error(String(res.status));
+    const cards = (await res.json()) as RawCard[];
     const map = new Map(cards.map((c) => [c.id, c.assetbundleName]));
     imageCache[region] = { at: Date.now(), map };
+    await fs.mkdir(regionDir(region), { recursive: true });
+    await fs.writeFile(
+      path.join(regionDir(region), "card-assets.json"),
+      JSON.stringify({ at: Date.now(), cards: Object.fromEntries(map) }),
+    );
     return map;
   } catch {
+    if (hit) hit.at = Date.now(); // 실패해도 6시간 동안은 다시 시도하지 않음
     return hit?.map ?? new Map<number, string>();
   }
 }
@@ -449,6 +475,9 @@ export function startRankingCollector() {
       schedule();
     }, Math.max(1000, nextCheckTime(Date.now(), fast()) - Date.now()));
   };
-  run().catch((e) => console.error("[랭킹] 첫 확인 실패", e));
-  schedule();
+  // 서버가 켜지자마자 화면 요청과 겹치지 않게 30초 뒤에 첫 확인
+  G.timer = setTimeout(async () => {
+    await run().catch((e) => console.error("[랭킹] 첫 확인 실패", e));
+    schedule();
+  }, 30 * 1000);
 }
