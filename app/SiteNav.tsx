@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/cards", label: "보유 카드 체크" },
   { href: "/deck", label: "덱 편성 도우미" },
   { href: "/guide", label: "목표 덱" },
+  { href: "/fulldeck", label: "완덱 표" },
   { href: "/growth", label: "내실" },
   { href: "/shift", label: "시프트 짜기" },
   { href: "/ranking", label: "랭킹판" },

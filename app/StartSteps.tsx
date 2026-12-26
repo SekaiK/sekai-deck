@@ -1,5 +1,5 @@
 "use client";
-// 메인 화면: 메뉴 3개 — 덱 편성(보유 카드 체크 · 내실 · 덱 편성 도우미), 시프트 짜기, 이벤트 랭킹판
+// 메인 화면: 메뉴 4개 — 덱 편성(보유 카드 체크 · 내실 · 덱 편성 도우미), 시프트 짜기, 이벤트 랭킹판, 완덱 표
 import Link from "next/link";
 import { useEffect, useState, type CSSProperties } from "react";
 import { loadStore } from "@/lib/presets";
@@ -215,13 +215,32 @@ export default function StartSteps({
           </Link>
         </div>
       </section>
+
+      <section className="menu-card menu-ranking" aria-labelledby="menu-fulldeck" style={{ "--accent": "var(--pure)" } as CSSProperties}>
+        <div className="menu-head">
+          <span className="menu-icon" aria-hidden="true">
+            <Icon name="fulldeck" />
+          </span>
+          <div className="menu-head-text">
+            <h2 id="menu-fulldeck" className="menu-title">
+              완덱 표
+            </h2>
+            <p className="menu-desc">유닛·속성별로 실스업이 가장 높은 카드 5장과 캐릭터별 대체 카드를 볼 수 있어요.</p>
+          </div>
+        </div>
+        <div className="menu-actions">
+          <Link href={href("/fulldeck")} className="menu-cta">
+            완덱 표 보러 가기 →
+          </Link>
+        </div>
+      </section>
       </div>
     </div>
   );
 }
 
 /** 메뉴 아이콘 (선 아이콘) */
-function Icon({ name }: { name: "deck" | "shift" | "ranking" }) {
+function Icon({ name }: { name: "deck" | "shift" | "ranking" | "fulldeck" }) {
   const paths: Record<typeof name, React.ReactNode> = {
     deck: (
       <>
@@ -241,6 +260,13 @@ function Icon({ name }: { name: "deck" | "shift" | "ranking" }) {
       <>
         <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" />
         <path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3" />
+      </>
+    ),
+    fulldeck: (
+      <>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M3 10h18M9 10v10M15 10v10" />
+        <path d="m12 5.6.6 1.3 1.4.2-1 1 .2 1.4-1.2-.7-1.2.7.2-1.4-1-1 1.4-.2Z" />
       </>
     ),
   };

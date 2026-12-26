@@ -6,7 +6,7 @@ import { REGIONS, type Region } from "./region";
 // 카드 썸네일. 원본 이미지 서버가 핫링크를 막아서 우리 서버(/api/thumb)를 거쳐 받는다 (lib/thumbs.ts).
 // GitHub Pages로 화면만 따로 올릴 때는 구글 클라우드 API 서버의 /api/thumb를 쓴다.
 const API_BASE = (process.env.NEXT_PUBLIC_API_BASE ?? "").replace(/\/+$/, "");
-const THUMB_BASE = `${API_BASE}/api/thumb`;
+export const THUMB_BASE = `${API_BASE}/api/thumb`;
 
 
 // ---------- 원본 타입 (필요한 필드만) ----------
@@ -118,7 +118,7 @@ export interface MasterSnapshot {
 const LOAD_TTL_MS = 10 * 60 * 1000;
 const loadMemo = new Map<string, { at: number; value: Promise<unknown> }>();
 
-async function load<T>(file: string, region: Region = "kr"): Promise<T> {
+export async function load<T>(file: string, region: Region = "kr"): Promise<T> {
   const url = `${REGIONS[region].masterBase}/${file}.json`;
   const hit = loadMemo.get(url);
   if (hit && Date.now() - hit.at < LOAD_TTL_MS) return hit.value as Promise<T>;
