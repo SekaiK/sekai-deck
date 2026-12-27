@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { recognizeAreaItems } from "@/lib/areaItemOcr";
 import { regionOfRequest } from "@/lib/region";
+import { withStats } from "@/lib/adminStats";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -14,7 +15,7 @@ export function OPTIONS() {
 }
 
 /** 에어리어 아이템 스크린샷(여러 장) → 아이템과 레벨 */
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   let form: FormData;
   try {
     form = await req.formData();
@@ -37,3 +38,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "스크린샷을 읽지 못했습니다. 다른 이미지로 다시 시도해 주세요." }, { status: 500 });
   }
 }
+
+export const POST = withStats("area-items", handlePOST);

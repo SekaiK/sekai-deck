@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { CardFeatureError, getCardFeatures, matchTiles } from "@/lib/cardMatch";
 import { regionOfRequest } from "@/lib/region";
 import { FEATURE } from "@/lib/screenshot";
+import { withStats } from "@/lib/adminStats";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -14,7 +15,7 @@ export function OPTIONS() {
 }
 
 /** 미리 준비: 썸네일 특징값을 만들어 두고 개수를 알려 줌 */
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   try {
     const entries = await getCardFeatures(regionOfRequest(req));
     return NextResponse.json({ ready: entries.length });
@@ -24,7 +25,7 @@ export async function GET(req: Request) {
 }
 
 /** 스크린샷 칸 특징값 → 후보 카드 */
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   let body: { tiles?: unknown; region?: unknown };
   try {
     body = await req.json();
@@ -52,3 +53,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "카드 대조 중 문제가 생겼습니다. 잠시 후 다시 시도해 주세요." }, { status: 500 });
   }
 }
+
+export const GET = withStats("match-cards", handleGET);
+
+export const POST = withStats("match-cards", handlePOST);

@@ -1,9 +1,10 @@
 import { getThumb, isValidThumbName } from "@/lib/thumbs";
+import { withStats } from "@/lib/adminStats";
 
 export const dynamic = "force-dynamic";
 
 /** 카드 썸네일. 서버에 저장해 둔 이미지를 보내고, 없으면 원본에서 한 번 받아 저장한 뒤 보냄 */
-export async function GET(_req: Request, { params }: { params: Promise<{ name: string }> }) {
+async function handleGET(_req: Request, { params }: { params: Promise<{ name: string }> }) {
   const { name } = await params;
   if (!isValidThumbName(name)) return new Response("Not found", { status: 404 });
   try {
@@ -20,3 +21,5 @@ export async function GET(_req: Request, { params }: { params: Promise<{ name: s
     return new Response(`Upstream error: ${(e as Error).message}`, { status: 502 });
   }
 }
+
+export const GET = withStats("thumb", handleGET);

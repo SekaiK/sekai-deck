@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { emptyGrowth } from "@/lib/presets";
 import { RecommendError, recommendDecks, type LiveKind, type RecommendInput, type Teammate } from "@/lib/recommend";
 import { regionOfRequest } from "@/lib/region";
+import { withStats } from "@/lib/adminStats";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 90;
@@ -22,7 +23,7 @@ function parseTeammates(v: unknown): Teammate[] {
     .slice(0, 4);
 }
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   let body: Partial<RecommendInput>;
   try {
     body = await req.json();
@@ -88,3 +89,4 @@ export async function POST(req: Request) {
   }
 }
 
+export const POST = withStats("recommend", handlePOST);

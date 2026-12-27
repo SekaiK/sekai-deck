@@ -481,3 +481,33 @@ export function startRankingCollector() {
     schedule();
   }, 30 * 1000);
 }
+
+/** 관리자 화면용: 지역별 수집 상태 */
+export function rankingStatus() {
+  return {
+    enabled: process.env.RANKING_DISABLED !== "1",
+    running: Boolean(G.timer),
+    regions: ENABLED_REGIONS.map((region) => {
+      const st = G.state[region];
+      const live = st?.live ?? null;
+      return {
+        region,
+        eventId: live?.eventId ?? null,
+        eventName: live?.eventName ?? "",
+        startAt: live?.startAt ?? 0,
+        aggregateAt: live?.aggregateAt ?? 0,
+        live: isLive(live),
+        checkedAt: live?.checkedAt ?? null,
+        updatedAt: live?.updatedAt ?? null,
+        nextCheckAt: live?.nextCheckAt ?? null,
+        error: live?.error ?? null,
+        rows: live?.rows.length ?? 0,
+        snaps: st?.snaps.length ?? 0,
+        files: st?.files.size ?? 0,
+      };
+    }),
+  };
+}
+
+/** 관리자 화면용: 순위 원본(Sekai Viewer) 주소 */
+export const RANKING_SOURCE = SOURCE;

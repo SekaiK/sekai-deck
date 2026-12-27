@@ -2,6 +2,8 @@
 // 정각에 한 번, 데이터가 늦게 올라온 경우를 대비해 1분 뒤에 한 번 더 갱신한다.
 // 화면(첫 화면, 보유 카드, 덱 편성 도우미, 내실)은 한 번 만들어 두고 계속 재사용하다가,
 // 이 시각에만 /api/revalidate를 불러 게임 데이터를 새로 받고 화면을 다시 만든다.
+import { recordJob } from "./adminStats";
+
 /** 갱신 시각 (한국 시간, [시, 분]) */
 export const REFRESH_TIMES_KST: [number, number][] = [
   [12, 0],
@@ -39,6 +41,11 @@ export function nextRefreshAt(now = Date.now()) {
   return Math.min(...candidates.filter((t) => t > now));
 }
 
+/** 다음 갱신 예정 시각 (관리자 화면용) */
+export function scheduledRefreshAt() {
+  return globalThis.__sekaiRefreshTimer ? nextRefreshAt() : null;
+}
+
 export function startRefreshSchedule() {
   if (globalThis.__sekaiRefreshTimer) return;
   const port = process.env.PORT ?? "3000";
@@ -53,8 +60,10 @@ export function startRefreshSchedule() {
           headers: { "x-refresh-secret": refreshSecret() },
         });
         console.log(`[갱신] ${new Date().toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} 화면 갱신 ${res.ok ? "완료" : `실패 (${res.status})`}`);
+        recordJob("refresh", res.ok, res.ok ? "화면 갱신 완료" : `실패 (${res.status})`);
       } catch (e) {
         console.error("[갱신] 화면 갱신 요청 실패", e);
+        recordJob("refresh", false, (e as Error)?.message ?? "요청 실패");
       }
       schedule();
     }, delay);

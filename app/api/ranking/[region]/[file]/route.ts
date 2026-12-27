@@ -1,4 +1,5 @@
 import { isRankingFile, isRankingRegion, rankingFile } from "@/lib/ranking";
+import { withStats } from "@/lib/adminStats";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +8,7 @@ export const dynamic = "force-dynamic";
  * 새 기록마다 만들어 둔 파일을 그대로 보냄. 브라우저가 이미 같은 버전을 갖고 있으면 304만 보냄.
  * Nginx가 랭킹 폴더(.ranking)를 직접 내보내도록 설정하면 이 경로는 쓰이지 않음.
  */
-export async function GET(req: Request, { params }: { params: Promise<{ region: string; file: string }> }) {
+async function handleGET(req: Request, { params }: { params: Promise<{ region: string; file: string }> }) {
   const { region, file } = await params;
   if (!isRankingRegion(region) || !isRankingFile(file)) return new Response("Not found", { status: 404 });
   const f = await rankingFile(region, file);
@@ -24,3 +25,5 @@ export async function GET(req: Request, { params }: { params: Promise<{ region: 
   }
   return new Response(new Uint8Array(f.body), { headers });
 }
+
+export const GET = withStats("ranking", handleGET);

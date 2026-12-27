@@ -78,3 +78,10 @@ export async function getThumb(name: string): Promise<Buffer | null> {
   inflight.set(name, job);
   return job;
 }
+
+/** 관리자 화면용: 원본 주소·저장 폴더 */
+export const THUMB_SOURCE = SOURCE_BASE;
+export const THUMB_CACHE_DIR = CACHE_DIR;
+export function thumbMemoryCount() {
+  return memory.size;
+}
