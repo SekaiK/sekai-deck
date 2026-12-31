@@ -8,6 +8,11 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "4.13",
+    title: "데이터 갱신 시각 추가",
+    items: ["이벤트·카드 정보를 낮 12시와 오후 8시에 더해 오후 3시에도 새로 받아요."],
+  },
+  {
     version: "4.12",
     title: "완덱 표",
     items: [

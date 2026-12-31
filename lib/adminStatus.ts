@@ -9,6 +9,7 @@ import { scheduledRefreshAt } from "./refreshSchedule";
 import { REGIONS } from "./region";
 import { THUMB_CACHE_DIR, THUMB_SOURCE, lastThumbError, thumbMemoryCount } from "./thumbs";
 import { PATCH_NOTES } from "./patchNotes";
+import { latestPagesRun, pagesConfigured } from "./githubPages";
 
 declare global {
   // eslint-disable-next-line no-var
@@ -50,7 +51,7 @@ async function countFiles(dir: string) {
 export async function serverStatus() {
   const mem = process.memoryUsage();
   const store = adminStore();
-  const [disk, thumbFiles] = await Promise.all([diskFree(process.cwd()), countFiles(THUMB_CACHE_DIR)]);
+  const [disk, thumbFiles, pagesRun] = await Promise.all([diskFree(process.cwd()), countFiles(THUMB_CACHE_DIR), latestPagesRun()]);
   return {
     now: Date.now(),
     build: { id: process.env.NEXT_PUBLIC_BUILD_ID ?? "", version: PATCH_NOTES[0]?.version ?? "" },
@@ -73,6 +74,12 @@ export async function serverStatus() {
     },
     ranking: { ...rankingStatus(), dir: RANKING_DIR },
     refresh: { next: scheduledRefreshAt(), last: store.jobs.get("refresh") ?? null },
+    pages: {
+      configured: pagesConfigured(),
+      lastDispatch: store.jobs.get("pages-dispatch") ?? null,
+      run: pagesRun?.run ?? null,
+      error: pagesRun?.error ?? null,
+    },
     apis: apiSummary(),
     online: onlineCount(),
     thumbs: { files: thumbFiles, memory: thumbMemoryCount(), lastError: lastThumbError },

@@ -206,3 +206,34 @@
     gap: 0;
   }
 }
+
+.ad-help {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.ad-refresh {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.ad-primary {
+  border-color: var(--focus);
+  background: var(--focus);
+  color: #fff;
+}
+.ad-okmsg {
+  margin: 0 0 10px;
+  color: var(--ok);
+  font-weight: 600;
+  font-size: 14px;
+}
+.ad-link {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--focus);
+  font-size: 14px;
+  font-weight: 600;
+}

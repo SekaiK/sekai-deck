@@ -50,6 +50,12 @@ interface Status {
   };
   ranking: { enabled: boolean; running: boolean; dir: string; regions: RankRegion[] };
   refresh: { next: number | null; last: { at: number; ok: boolean; message: string } | null };
+  pages: {
+    configured: boolean;
+    lastDispatch: { at: number; ok: boolean; message: string } | null;
+    run: { status: string; conclusion: string | null; event: string; createdAt: number; updatedAt: number; url: string } | null;
+    error: string | null;
+  };
   apis: ApiRow[];
   online: number;
   thumbs: { files: number | null; memory: number; lastError: string | null };
@@ -64,6 +70,22 @@ const API_LABEL: Record<string, string> = {
   ranking: "랭킹판 파일",
   online: "접속자 수",
 };
+
+type RefreshTarget = "both" | "server" | "site";
+const TARGET_TEXT: Record<RefreshTarget, string> = { both: "서버 + 사이트", server: "서버만", site: "사이트만" };
+
+/** GitHub Actions 실행 상태 → 글 */
+function runText(r: NonNullable<Status["pages"]["run"]>) {
+  const how = r.event === "schedule" ? "예약" : r.event === "workflow_dispatch" ? "수동" : r.event === "push" ? "깃 푸시" : r.event;
+  if (r.status !== "completed") return `${how} 빌드 진행 중 (${r.status === "queued" ? "대기" : "실행"})`;
+  return `${how} 빌드 ${r.conclusion === "success" ? "성공" : r.conclusion === "cancelled" ? "취소됨" : "실패"}`;
+}
+function pagesLevel(p: Status["pages"]): Level {
+  if (!p.configured) return "off";
+  if (p.error) return "warn";
+  if (p.run?.status === "completed" && p.run.conclusion !== "success" && p.run.conclusion !== "cancelled") return "bad";
+  return "ok";
+}
 
 const LEVEL_TEXT: Record<Level, string> = { ok: "정상", warn: "주의", bad: "문제", off: "꺼짐" };
 
@@ -131,6 +153,8 @@ export default function AdminPanel() {
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const [siteBuild, setSiteBuild] = useState<{ id: string; version: string } | null>(null);
   const busy = useRef(false);
+  const [refreshing, setRefreshing] = useState<RefreshTarget | null>(null);
+  const [refreshMsg, setRefreshMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     try {
@@ -203,6 +227,41 @@ export default function AdminPanel() {
     }, AUTO_MS);
     return () => clearInterval(id);
   }, [token, auto, load]);
+
+  const manualRefresh = async (target: RefreshTarget) => {
+    if (refreshing) return;
+    setRefreshing(target);
+    setRefreshMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, target }),
+        cache: "no-store",
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        setRefreshMsg({ ok: false, text: body?.error ?? `서버 응답 ${res.status}` });
+      } else {
+        const parts: string[] = [];
+        let ok = true;
+        if (body?.server) {
+          parts.push(`서버: ${body.server.ok ? "갱신 완료" : body.server.message}`);
+          ok &&= body.server.ok;
+        }
+        if (body?.site) {
+          parts.push(`사이트: ${body.site.message}`);
+          ok &&= body.site.ok;
+        }
+        setRefreshMsg({ ok, text: parts.join(" · ") });
+      }
+    } catch {
+      setRefreshMsg({ ok: false, text: "서버에 연결하지 못했어요." });
+    } finally {
+      setRefreshing(null);
+      load(false);
+    }
+  };
 
   const login = (e: React.FormEvent) => {
     e.preventDefault();
@@ -340,7 +399,7 @@ export default function AdminPanel() {
           </Card>
         ))}
 
-        <Card title="데이터 갱신 예약 (12시 · 20시)" level={refreshLevel(s)}>
+        <Card title="데이터 갱신 예약 (12시 · 15시 · 20시)" level={refreshLevel(s)}>
           <Rows
             rows={[
               ["다음 갱신", s.refresh.next ? `${kst(s.refresh.next)} (${ago(s.refresh.next, now)})` : "예약 없음 (서버를 다시 켜 보세요)"],
@@ -348,6 +407,44 @@ export default function AdminPanel() {
               ["내용", s.refresh.last?.message ?? "-"],
             ]}
           />
+        </Card>
+
+        <Card title="이벤트 데이터 수동 갱신" level={pagesLevel(s.pages) === "bad" ? "bad" : refreshMsg && !refreshMsg.ok ? "warn" : "ok"}>
+          <p className="ad-help">
+            덱 편성 도우미·목표 덱·완덱 표의 이벤트와 카드 정보를 지금 새로 받아요. 서버는 바로 끝나고, 사이트는 다시 빌드해서 3~5분 뒤에 반영돼요.
+          </p>
+          <div className="ad-refresh">
+            {(["both", "server", "site"] as RefreshTarget[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={`ad-btn${t === "both" ? " ad-primary" : ""}`}
+                onClick={() => manualRefresh(t)}
+                disabled={refreshing !== null || (t !== "server" && !s.pages.configured)}
+              >
+                {refreshing === t ? "갱신 중…" : `${TARGET_TEXT[t]} 갱신`}
+              </button>
+            ))}
+          </div>
+          {refreshMsg && <p className={refreshMsg.ok ? "ad-okmsg" : "ad-error"}>{refreshMsg.text}</p>}
+          <Rows
+            rows={[
+              [
+                "사이트 빌드",
+                !s.pages.configured
+                  ? "서버에 GH_DISPATCH_TOKEN이 없어서 꺼져 있어요"
+                  : s.pages.run
+                    ? `${runText(s.pages.run)} · ${kst(s.pages.run.createdAt)} (${ago(s.pages.run.createdAt, now)})`
+                    : (s.pages.error ?? "기록 없음"),
+              ],
+              ["마지막 수동 요청", s.pages.lastDispatch ? `${kst(s.pages.lastDispatch.at)} · ${s.pages.lastDispatch.ok ? "성공" : "실패"}` : "-"],
+            ]}
+          />
+          {s.pages.run && (
+            <a className="ad-link" href={s.pages.run.url} target="_blank" rel="noreferrer">
+              GitHub에서 빌드 기록 보기 →
+            </a>
+          )}
         </Card>
 
         <Card title="접속 · 카드 이미지" level={s.thumbs.lastError ? "warn" : "ok"}>
